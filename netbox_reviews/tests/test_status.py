@@ -1,0 +1,102 @@
+from datetime import timedelta
+
+from django.test import TestCase
+from django.utils import timezone
+
+from users.models import Group, Owner
+
+from ..choices import ResultChoices, ReviewStatusChoices
+from ..models import Review
+from ..recording import record_review
+from ..status import annotate, can_review, states_for
+from .utils import make_policy, make_site, make_user
+
+
+def status_of(policy, site):
+    return annotate(policy).get(pk=site.pk).review_status
+
+
+class StatusTests(TestCase):
+    def setUp(self):
+        self.site = make_site()
+        self.user = make_user()
+
+    def test_never_reviewed_then_overdue(self):
+        policy = make_policy(first_due_in_days=30)
+        self.assertEqual(status_of(policy, self.site), ReviewStatusChoices.NEVER)
+        policy.first_review_due = timezone.localdate() - timedelta(days=1)
+        policy.save()
+        self.assertEqual(status_of(policy, self.site), ReviewStatusChoices.OVERDUE)
+
+    def test_review_sets_next_due(self):
+        policy = make_policy(interval_days=90)
+        record_review(policy, self.site, self.user, ResultChoices.CONFIRMED)
+        row = annotate(policy).get(pk=self.site.pk)
+        self.assertEqual(row.review_status, ReviewStatusChoices.OK)
+        self.assertEqual(row.review_due, timezone.localdate() + timedelta(days=90))
+        self.assertEqual(row.review_by, 'reviewer')
+
+    def test_due_soon_and_overdue_after_old_review(self):
+        policy = make_policy(interval_days=30)
+        review = record_review(policy, self.site, self.user, ResultChoices.CONFIRMED)
+        Review.objects.filter(pk=review.pk).update(reviewed_at=timezone.now() - timedelta(days=20))
+        self.assertEqual(status_of(policy, self.site), ReviewStatusChoices.DUE_SOON)
+        Review.objects.filter(pk=review.pk).update(reviewed_at=timezone.now() - timedelta(days=40))
+        self.assertEqual(status_of(policy, self.site), ReviewStatusChoices.OVERDUE)
+
+    def test_filter_limits_objects(self):
+        other = make_site('Site B', status='planned')
+        policy = make_policy(filter='status=active')
+        pks = set(annotate(policy).values_list('pk', flat=True))
+        self.assertIn(self.site.pk, pks)
+        self.assertNotIn(other.pk, pks)
+        self.assertEqual([state.policy for state in states_for(other)], [])
+
+    def test_bad_filter_is_refused(self):
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaises(ValidationError):
+            make_policy(filter='no_such_filter=1')
+
+    def test_review_writes_journal_entry(self):
+        policy = make_policy()
+        record_review(policy, self.site, self.user, ResultChoices.ISSUES, 'Wrong address')
+        entry = self.site.journal_entries.get()
+        self.assertEqual(entry.kind, 'warning')
+        self.assertIn('Wrong address', entry.comments)
+
+    def test_comment_required_unless_confirmed(self):
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaises(ValidationError):
+            record_review(make_policy(), self.site, self.user, ResultChoices.CORRECTED, '')
+
+
+class WhoReviewsTests(TestCase):
+    def setUp(self):
+        self.site = make_site()
+        self.user = make_user()
+
+    def test_anyone_with_permission_without_group_or_owner(self):
+        self.assertTrue(can_review(self.user, make_policy(), self.site))
+
+    def test_reviewer_group(self):
+        group = Group.objects.create(name='Reviewers')
+        policy = make_policy(reviewer_group=group)
+        self.assertFalse(can_review(self.user, policy, self.site))
+        self.user.groups.add(group)
+        self.assertTrue(can_review(self.user, policy, self.site))
+
+    def test_object_owner_may_review(self):
+        group = Group.objects.create(name='Reviewers')
+        policy = make_policy(reviewer_group=group)
+        owner = Owner.objects.create(name='Network team')
+        self.site.owner = owner
+        self.site.save()
+        self.assertFalse(can_review(self.user, policy, self.site))
+        owner.users.add(self.user)
+        self.assertTrue(can_review(self.user, policy, self.site))
+
+    def test_needs_permission(self):
+        user = make_user('viewer', actions=('view',))
+        self.assertFalse(can_review(user, make_policy(), self.site))

@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netbox-reviews"
+version = "0.1.0"
+description = "Scheduled reviews of NetBox data, documented exceptions for accepted risks, and audit reports."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Matti" }]
+requires-python = ">=3.10"
+# NetBox brings everything the plugin uses (Django), so nothing is declared
+# here. The supported NetBox versions are checked at startup (min_version in
+# netbox_reviews/__init__.py).
+dependencies = []
+classifiers = [
+    "Framework :: Django",
+    "Programming Language :: Python :: 3",
+]
+
+[project.urls]
+Homepage = "https://github.com/mattivaisanen/netbox-reviews"
+Documentation = "https://github.com/mattivaisanen/netbox-reviews/tree/main/docs"
+Changelog = "https://github.com/mattivaisanen/netbox-reviews/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+include = ["netbox_reviews*"]
+
+# Templates are not Python files, so they must be listed to end up in the wheel.
+[tool.setuptools.package-data]
+netbox_reviews = ["templates/**/*.html"]

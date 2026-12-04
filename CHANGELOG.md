@@ -1,0 +1,24 @@
+# Changelog
+
+## Unreleased
+
+## 0.1.0 (2026-12-04)
+
+New:
+
+- Review policies: which objects must be reviewed (object type and NetBox
+  list filter), how often, by whom, with a checklist and a control
+  reference.
+- Reviews panel on object pages, **Mark reviewed** for one object or for
+  the ticked rows of a list, and a journal entry for every review.
+- Review status, My Reviews and Review History pages, and a Reviews
+  dashboard widget.
+- Exceptions: accepted risks with reason, compensating measures, risk
+  owner and expiry (365 days at most by default), closable early.
+- Findings page, with the built-in "Review overdue" check and checks added
+  by other plugins.
+- Audit summary page for a chosen period, and CSV export of the reports.
+- Daily notices for reviews due soon or overdue and for expiring
+  exceptions, as NetBox notifications and Event Rule events.
+- REST API for policies, reviews (recording too) and exceptions, plus
+  review status and findings.

@@ -1,0 +1,48 @@
+{% extends 'generic/_base.html' %}
+{% load form_helpers %}
+{% load helpers %}
+{% load i18n %}
+
+{% block title %}{% trans "Mark Reviewed" %}{% endblock %}
+
+{% block content %}
+<form method="post" class="form-object-edit mt-3">
+  {% csrf_token %}
+  <input type="hidden" name="object_type" value="{{ content_type.pk }}">
+  <input type="hidden" name="return_url" value="{{ return_url }}">
+  {% for pk in form.pk.value %}<input type="hidden" name="pk" value="{{ pk }}">{% endfor %}
+
+  <div class="card mb-3">
+    <h2 class="card-header">
+      {% blocktrans count counter=object_count with type=content_type.name %}{{ counter }} {{ type }}{% plural %}{{ counter }} objects ({{ type }}){% endblocktrans %}
+    </h2>
+    <div class="card-body">
+      {% for obj in objects %}<a href="{{ obj.get_absolute_url }}">{{ obj }}</a>{% if not forloop.last %}, {% endif %}{% empty %}
+        <span class="text-secondary">{% trans "No objects selected." %}</span>
+      {% endfor %}
+      {% if object_count > objects|length %} …{% endif %}
+    </div>
+  </div>
+
+  {% if policy and policy.checklist %}
+    <div class="card mb-3">
+      <h2 class="card-header">{% trans "Checklist" %}</h2>
+      <div class="card-body">{{ policy.checklist|markdown }}</div>
+    </div>
+  {% endif %}
+
+  <div class="field-group my-3">
+    {% render_field form.policy %}
+    {% render_field form.result %}
+    {% render_field form.comment %}
+  </div>
+  {% if form.non_field_errors or form.pk.errors %}
+    <div class="alert alert-danger">{{ form.non_field_errors }}{{ form.pk.errors }}</div>
+  {% endif %}
+
+  <div class="text-end my-3">
+    <a href="{{ return_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
+    <button type="submit" class="btn btn-primary"><i class="mdi mdi-check"></i> {% trans "Record review" %}</button>
+  </div>
+</form>
+{% endblock %}

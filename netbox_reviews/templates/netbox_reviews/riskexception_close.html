@@ -1,0 +1,17 @@
+{% extends 'generic/_base.html' %}
+{% load form_helpers %}
+{% load i18n %}
+
+{% block title %}{% blocktrans with exception=object %}Close {{ exception }}{% endblocktrans %}{% endblock %}
+
+{% block content %}
+<form method="post" class="form-object-edit mt-3">
+  {% csrf_token %}
+  <p class="text-secondary">{% trans "A closed exception no longer covers its finding. It stays in the exception register." %}</p>
+  {% render_form form %}
+  <div class="text-end my-3">
+    <a href="{{ object.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
+    <button type="submit" class="btn btn-primary">{% trans "Close exception" %}</button>
+  </div>
+</form>
+{% endblock %}

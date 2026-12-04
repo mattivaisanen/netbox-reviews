@@ -1,0 +1,18 @@
+{% load i18n %}
+{# Previous / next for the report pages; keeps the filters in the address. #}
+{% if page.has_other_pages %}
+  <nav class="d-flex justify-content-between align-items-center my-2">
+    <span class="text-secondary">
+      {% blocktrans with start=page.start_index end=page.end_index total=page.paginator.count %}Showing {{ start }}-{{ end }} of {{ total }}{% endblocktrans %}
+    </span>
+    <ul class="pagination mb-0">
+      {% if page.has_previous %}
+        <li class="page-item"><a class="page-link" href="{% querystring page=page.previous_page_number %}"><i class="mdi mdi-chevron-left"></i></a></li>
+      {% endif %}
+      <li class="page-item active"><span class="page-link">{{ page.number }} / {{ page.paginator.num_pages }}</span></li>
+      {% if page.has_next %}
+        <li class="page-item"><a class="page-link" href="{% querystring page=page.next_page_number %}"><i class="mdi mdi-chevron-right"></i></a></li>
+      {% endif %}
+    </ul>
+  </nav>
+{% endif %}

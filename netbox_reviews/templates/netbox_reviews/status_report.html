@@ -1,0 +1,83 @@
+{% extends 'generic/_base.html' %}
+{% load form_helpers %}
+{% load helpers %}
+{% load i18n %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block controls %}
+  <div class="btn-list">
+    <a href="{% querystring export='csv' page=None %}" class="btn btn-outline-secondary"><i class="mdi mdi-download"></i> {% trans "Export CSV" %}</a>
+  </div>
+{% endblock %}
+
+{% block content %}
+<form method="get" class="card mb-3">
+  <div class="card-body row g-3 align-items-end">
+    <div class="col-md-4">{% render_field form.policy_id %}</div>
+    <div class="col-md-4">{% render_field form.status %}</div>
+    <div class="col-md-2">{% render_field form.mine %}</div>
+    <div class="col-md-2 text-end"><button type="submit" class="btn btn-primary"><i class="mdi mdi-filter"></i> {% trans "Apply" %}</button></div>
+  </div>
+</form>
+
+<div class="card mb-3">
+  <h2 class="card-header">{% trans "Policies" %}</h2>
+  <table class="table table-hover">
+    <thead>
+      <tr>
+        <th>{% trans "Policy" %}</th><th>{% trans "Control" %}</th><th>{% trans "Objects" %}</th>
+        <th>{% trans "On time" %}</th><th>{% trans "Overdue" %}</th><th>{% trans "Never reviewed" %}</th><th>{% trans "Due soon" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in summary %}
+        <tr>
+          <td>{{ entry.policy|linkify }}</td>
+          <td>{{ entry.policy.control_reference|placeholder }}</td>
+          <td>{{ entry.total }}</td>
+          <td>{% if entry.on_time_percent is not None %}{{ entry.on_time_percent }} %{% else %}{{ ''|placeholder }}{% endif %}</td>
+          <td>{% if entry.counts.overdue %}<span class="badge text-bg-red">{{ entry.counts.overdue }}</span>{% else %}0{% endif %}</td>
+          <td>{% if entry.counts.never %}<span class="badge text-bg-orange">{{ entry.counts.never }}</span>{% else %}0{% endif %}</td>
+          <td>{{ entry.counts.due_soon }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary">{% trans "No review policies." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2 class="card-header">{% trans "Objects" %}</h2>
+  <table class="table table-hover">
+    <thead>
+      <tr>
+        <th>{% trans "Object" %}</th><th>{% trans "Type" %}</th><th>{% trans "Policy" %}</th>
+        <th>{% trans "Last reviewed" %}</th><th>{% trans "Due" %}</th><th>{% trans "Status" %}</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in page.object_list %}
+        <tr>
+          <td>{{ row.object|linkify }}</td>
+          <td>{{ row.policy.object_type.name|bettertitle }}</td>
+          <td>{{ row.policy|linkify }}</td>
+          <td>{% if row.object.review_last %}{{ row.object.review_last|isodate }} <span class="text-secondary">{{ row.object.review_by }}</span>{% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}</td>
+          <td>{{ row.object.review_due|isodate }}</td>
+          <td>{% include 'netbox_reviews/inc/status_badge.html' with item=row %}</td>
+          <td class="text-end">
+            {% if perms.netbox_reviews.add_review %}
+              <a href="{% url 'plugins:netbox_reviews:record_review' %}?object_type={{ row.policy.object_type_id }}&pk={{ row.object.pk }}&policy={{ row.policy.pk }}&return_url={{ request.get_full_path|urlencode }}"
+                 class="btn btn-sm btn-outline-primary" title="{% trans 'Mark reviewed' %}"><i class="mdi mdi-check"></i></a>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="text-center text-secondary">{% trans "Nothing matches." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'netbox_reviews/inc/pager.html' %}
+{% endblock %}

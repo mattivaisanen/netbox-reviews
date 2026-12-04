@@ -1,0 +1,22 @@
+{% load i18n %}
+{# Same list markup as NetBox core widgets. #}
+{% if denied %}
+  <p class="text-center text-muted"><i class="mdi mdi-lock-outline"></i> {% trans "You may not view reviews." %}</p>
+{% else %}
+  <div class="list-group list-group-flush">
+    {% for key, label, color, count in totals %}
+      <a href="{% if mine %}{% url 'plugins:netbox_reviews:my_reviews' %}?mine=on&status={{ key }}{% else %}{% url 'plugins:netbox_reviews:status_report' %}?status={{ key }}{% endif %}"
+         class="list-group-item list-group-item-action px-1 py-2 d-flex justify-content-between align-items-center">
+        <span>{{ label }}</span>
+        <span class="badge text-bg-{% if count %}{{ color }}{% else %}secondary{% endif %}">{{ count }}</span>
+      </a>
+    {% endfor %}
+    {% if expiring is not None %}
+      <a href="{% url 'plugins:netbox_reviews:riskexception_list' %}?expires_within=30"
+         class="list-group-item list-group-item-action px-1 py-2 d-flex justify-content-between align-items-center">
+        <span>{% trans "Exceptions expiring in 30 days" %}</span>
+        <span class="badge text-bg-{% if expiring %}orange{% else %}secondary{% endif %}">{{ expiring }}</span>
+      </a>
+    {% endif %}
+  </div>
+{% endif %}

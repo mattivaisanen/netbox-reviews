@@ -1,0 +1,95 @@
+{% extends 'generic/_base.html' %}
+{% load form_helpers %}
+{% load helpers %}
+{% load i18n %}
+
+{% block title %}{% trans "Audit Summary" %}{% endblock %}
+
+{% block subtitle %}
+  <div class="text-secondary">
+    {% blocktrans with after=after|isodate before=before|isodate today=today|isodate %}Reviews and exceptions from {{ after }} to {{ before }}. Status as of {{ today }}.{% endblocktrans %}
+  </div>
+{% endblock %}
+
+{% block controls %}
+  <div class="btn-list d-print-none">
+    <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="mdi mdi-printer"></i> {% trans "Print" %}</button>
+  </div>
+{% endblock %}
+
+{% block content %}
+<form method="get" class="card mb-3 d-print-none">
+  <div class="card-body row g-3 align-items-end">
+    <div class="col-md-4">{% render_field form.after %}</div>
+    <div class="col-md-4">{% render_field form.before %}</div>
+    <div class="col-md-4 text-end"><button type="submit" class="btn btn-primary">{% trans "Apply" %}</button></div>
+  </div>
+</form>
+
+<div class="card mb-3">
+  <h2 class="card-header">{% trans "Review policies" %}</h2>
+  <table class="table table-hover">
+    <thead>
+      <tr>
+        <th>{% trans "Policy" %}</th><th>{% trans "Control" %}</th><th>{% trans "Interval" %}</th><th>{% trans "Objects" %}</th>
+        <th>{% trans "On time" %}</th><th>{% trans "Overdue" %}</th><th>{% trans "Never reviewed" %}</th><th>{% trans "Reviews in period" %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for entry in policies %}
+        <tr>
+          <td>{{ entry.policy|linkify }}</td>
+          <td>{{ entry.policy.control_reference|placeholder }}</td>
+          <td>{% blocktrans with days=entry.policy.interval_days %}{{ days }} days{% endblocktrans %}</td>
+          <td>{{ entry.total }}</td>
+          <td>{% if entry.on_time_percent is not None %}{{ entry.on_time_percent }} %{% else %}{{ ''|placeholder }}{% endif %}</td>
+          <td><a href="{% url 'plugins:netbox_reviews:status_report' %}?policy_id={{ entry.policy.pk }}&status=overdue">{{ entry.counts.overdue }}</a></td>
+          <td><a href="{% url 'plugins:netbox_reviews:status_report' %}?policy_id={{ entry.policy.pk }}&status=never">{{ entry.counts.never }}</a></td>
+          <td><a href="{% url 'plugins:netbox_reviews:review_list' %}?policy_id={{ entry.policy.pk }}&reviewed_after={{ after|date:"Y-m-d" }}&reviewed_before={{ before|date:"Y-m-d" }}">{{ entry.reviews_in_period }}</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="text-center text-secondary">{% trans "No review policies." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="row">
+  <div class="col-md-4">
+    <div class="card mb-3">
+      <h2 class="card-header">{% trans "Reviews in period" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "Total" %}</th><td><a href="{% url 'plugins:netbox_reviews:review_list' %}?reviewed_after={{ after|date:"Y-m-d" }}&reviewed_before={{ before|date:"Y-m-d" }}">{{ reviews_total }}</a></td></tr>
+        {% for color, label, count in results %}
+          <tr><th scope="row"><span class="badge text-bg-{{ color }}">{{ label }}</span></th><td>{{ count }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card mb-3">
+      <h2 class="card-header">{% trans "Exceptions" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "Active now" %}</th><td><a href="{% url 'plugins:netbox_reviews:riskexception_list' %}?status=active">{{ exceptions.active }}</a></td></tr>
+        <tr><th scope="row">{% trans "Expired, not closed" %}</th><td><a href="{% url 'plugins:netbox_reviews:riskexception_list' %}?status=expired">{{ exceptions.expired }}</a></td></tr>
+        <tr><th scope="row">{% trans "Expiring in 30 days" %}</th><td><a href="{% url 'plugins:netbox_reviews:riskexception_list' %}?expires_within=30">{{ exceptions.expiring_30 }}</a></td></tr>
+        <tr><th scope="row">{% trans "Covering all findings" %}</th><td><a href="{% url 'plugins:netbox_reviews:riskexception_list' %}?status=active&blanket=true">{{ exceptions.blanket }}</a></td></tr>
+        <tr><th scope="row">{% trans "Accepted in period" %}</th><td>{{ exceptions.accepted_in_period }}</td></tr>
+        <tr><th scope="row">{% trans "Closed in period" %}</th><td>{{ exceptions.closed_in_period }}</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card mb-3">
+      <h2 class="card-header">{% trans "Open findings" %}</h2>
+      <table class="table table-hover attr-table">
+        {% for entry in checks %}
+          <tr><th scope="row">{{ entry.check.label }}</th><td><a href="{% url 'plugins:netbox_reviews:findings_report' %}?check={{ entry.check.key|urlencode }}">{{ entry.open }}</a></td></tr>
+        {% empty %}
+          <tr><td class="text-secondary">{% trans "No checks registered." %}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

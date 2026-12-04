@@ -1,0 +1,56 @@
+{% extends 'generic/_base.html' %}
+{% load helpers %}
+{% load i18n %}
+
+{% block title %}{% trans "Findings" %}{% endblock %}
+
+{% block subtitle %}
+  <div class="text-secondary">{% trans "Open findings from every check, without an active exception." %}</div>
+{% endblock %}
+
+{% block controls %}
+  <div class="btn-list">
+    <a href="{% querystring export='csv' page=None %}" class="btn btn-outline-secondary"><i class="mdi mdi-download"></i> {% trans "Export CSV" %}</a>
+  </div>
+{% endblock %}
+
+{% block content %}
+<form method="get" class="card mb-3">
+  <div class="card-body d-flex flex-wrap gap-3 align-items-center">
+    {% for check in checks %}
+      <label class="form-check mb-0" title="{{ check.description }}">
+        <input type="checkbox" class="form-check-input" name="check" value="{{ check.key }}"{% if check.key in selected %} checked{% endif %}>
+        {{ check.label }}
+      </label>
+    {% endfor %}
+    <button type="submit" class="btn btn-primary ms-auto"><i class="mdi mdi-filter"></i> {% trans "Apply" %}</button>
+  </div>
+</form>
+
+<div class="card">
+  <table class="table table-hover">
+    <thead>
+      <tr><th>{% trans "Finding" %}</th><th>{% trans "Object" %}</th><th>{% trans "Type" %}</th><th>{% trans "Detail" %}</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for row in page.object_list %}
+        <tr>
+          <td>{{ row.check.label }}</td>
+          <td>{{ row.object|linkify }}</td>
+          <td>{{ row.content_type.name|bettertitle }}</td>
+          <td>{{ row.detail|placeholder }}</td>
+          <td class="text-end">
+            {% if can_accept %}
+              <a href="{% url 'plugins:netbox_reviews:riskexception_add' %}?object_type={{ row.content_type.pk }}&object_id={{ row.object.pk }}&finding={{ row.check.key|urlencode }}&return_url={{ request.get_full_path|urlencode }}"
+                 class="btn btn-sm btn-outline-secondary"><i class="mdi mdi-shield-alert-outline"></i> {% trans "Accept risk" %}</a>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="text-center text-secondary">{% trans "No open findings." %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'netbox_reviews/inc/pager.html' %}
+{% endblock %}
