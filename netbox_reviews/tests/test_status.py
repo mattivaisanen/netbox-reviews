@@ -71,18 +71,18 @@ class StatusTests(TestCase):
         with self.assertRaises(ValidationError):
             record_review(make_policy(), self.site, self.user, ResultChoices.CORRECTED, '')
 
-    def test_check_points_are_answered_and_kept(self):
+    def test_checklist_is_answered_and_kept(self):
         from django.core.exceptions import ValidationError
 
-        policy = make_policy(check_points=['Address correct', 'Contact current'])
-        # Every check point needs an answer, and a failed one rules out Confirmed.
+        policy = make_policy(checklist=['Address correct', 'Contact current'])
+        # Every checklist item needs an answer, and a failed one rules out Confirmed.
         with self.assertRaises(ValidationError):
             record_review(policy, self.site, self.user, ResultChoices.CONFIRMED, checks=['pass'])
         with self.assertRaises(ValidationError):
             record_review(policy, self.site, self.user, ResultChoices.CONFIRMED, checks=['pass', 'fail'])
         review = record_review(policy, self.site, self.user, ResultChoices.ISSUES, 'Old contact', ['pass', 'fail'])
         # Editing the policy later leaves the review's copy alone.
-        policy.check_points = ['Something else']
+        policy.checklist = ['Something else']
         policy.save()
         review.refresh_from_db()
         self.assertEqual(review.failed_checks, ['Contact current'])

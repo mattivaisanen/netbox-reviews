@@ -17,7 +17,7 @@ class ResultChoices(ChoiceSet):
 
 
 class CheckResultChoices(ChoiceSet):
-    """The answer to one check point of a review."""
+    """The answer to one checklist item of a review."""
     PASS = 'pass'
     FAIL = 'fail'
     NOT_APPLICABLE = 'na'

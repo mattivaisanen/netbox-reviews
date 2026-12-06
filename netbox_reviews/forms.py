@@ -25,42 +25,59 @@ YES_NO = forms.Select(choices=(('', '---------'), ('true', _('Yes')), ('false', 
 # Review policies
 #
 
-class LinesField(forms.CharField):
-    """A list of texts, edited as one text per line. Blank lines are dropped."""
+class ChecklistWidget(forms.Widget):
+    """
+    A checklist edited as rows, the way a calendar event's tasks are: a text
+    box per item, arrows to move it, a bin to remove it and an Add button
+    (templates/netbox_reviews/widgets/checklist.html). Every row's text box
+    has the field's name, so the browser sends the items in the listed order.
+    """
+    template_name = 'netbox_reviews/widgets/checklist.html'
 
-    def __init__(self, **kwargs):
-        kwargs.setdefault('widget', forms.Textarea(attrs={'rows': 5}))
-        super().__init__(**kwargs)
+    def format_value(self, value):
+        return list(value) if isinstance(value, (list, tuple)) else []
 
-    def prepare_value(self, value):
-        return '\n'.join(value) if isinstance(value, list) else value
+    def value_from_datadict(self, data, files, name):
+        return data.getlist(name) if hasattr(data, 'getlist') else data.get(name, [])
+
+    def value_omitted_from_data(self, data, files, name):
+        # A form with every row removed sends nothing: that is an empty
+        # checklist, not "leave the checklist as it is".
+        return False
+
+
+class ChecklistField(forms.Field):
+    """A list of texts from ChecklistWidget. Empty rows are dropped."""
+    widget = ChecklistWidget
 
     def to_python(self, value):
-        return [line.strip() for line in (value or '').splitlines() if line.strip()]
+        if isinstance(value, str):
+            value = [value]
+        return [item.strip() for item in value or () if item and item.strip()]
 
 
 class ReviewPolicyForm(NetBoxModelForm):
     object_type = ContentTypeChoiceField(queryset=ContentType.objects.none(), label=_('Object type'))
     reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
-    checklist = CommentField(label=_('Instructions'), required=False)
-    check_points = LinesField(
-        label=_('Check points'), required=False,
-        help_text=_('One per line. The reviewer answers each with Pass, Fail or Not applicable.'),
+    checklist = ChecklistField(
+        label=_('Checklist'), required=False,
+        help_text=_('The reviewer answers each item with Pass, Fail or Not applicable.'),
     )
+    instructions = CommentField(label=_('Instructions'), required=False)
 
     fieldsets = (
         FieldSet('name', 'description', 'control_reference', 'enabled', 'tags', name=_('Policy')),
         FieldSet('object_type', 'filter', name=_('Objects')),
         FieldSet('interval_days', 'due_soon_days', 'first_review_due', name=_('Schedule')),
         FieldSet('reviewer_group', name=_('Reviewers')),
-        FieldSet('check_points', 'checklist', name=_('Review')),
+        FieldSet('checklist', 'instructions', name=_('Review')),
     )
 
     class Meta:
         model = ReviewPolicy
         fields = (
             'name', 'description', 'control_reference', 'enabled', 'object_type', 'filter', 'interval_days',
-            'due_soon_days', 'first_review_due', 'reviewer_group', 'check_points', 'checklist', 'tags',
+            'due_soon_days', 'first_review_due', 'reviewer_group', 'checklist', 'instructions', 'tags',
         )
         widgets = {'first_review_due': DatePicker()}
 
@@ -128,7 +145,7 @@ class BulkReviewForm(ReviewForm):
         if not self.is_bound and not self.initial.get('policy') and policies.count() == 1:
             self.initial['policy'] = policies.first().pk
 
-        # One required answer per check point of the chosen policy. The field
+        # One required answer per checklist item of the chosen policy. The field
         # names carry the policy's ID, so answers given before the reviewer
         # switched to another policy are never taken for this one's.
         try:
@@ -136,10 +153,10 @@ class BulkReviewForm(ReviewForm):
         except (TypeError, ValueError):
             self.policy = None
         self.check_names = []
-        for index, point in enumerate(self.policy.check_points if self.policy else ()):
+        for index, item in enumerate(self.policy.checklist if self.policy else ()):
             name = f'check_{self.policy.pk}_{index}'
             self.fields[name] = forms.ChoiceField(
-                choices=CheckResultChoices, label=point,
+                choices=CheckResultChoices, label=item,
                 widget=forms.RadioSelect(attrs={'class': 'btn-check'}),
             )
             self.check_names.append(name)
@@ -150,14 +167,14 @@ class BulkReviewForm(ReviewForm):
 
     @property
     def check_answers(self):
-        """The answers in check point order, for record_review()."""
+        """The answers in checklist order, for record_review()."""
         return [self.cleaned_data[name] for name in self.check_names]
 
     def clean(self):
         data = super().clean()
         failed = any(data.get(name) == CheckResultChoices.FAIL for name in self.check_names)
         if data.get('result') == ResultChoices.CONFIRMED and failed:
-            self.add_error('result', _('A check point failed: choose Corrected or Issues found.'))
+            self.add_error('result', _('A checklist item failed: choose Corrected or Issues found.'))
         return data
 
 

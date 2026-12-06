@@ -23,7 +23,7 @@ class ReviewPolicySerializer(NetBoxModelSerializer):
         model = ReviewPolicy
         fields = (
             'id', 'url', 'display_url', 'display', 'name', 'description', 'object_type', 'filter', 'interval_days',
-            'due_soon_days', 'first_review_due', 'reviewer_group', 'check_points', 'checklist', 'control_reference',
+            'due_soon_days', 'first_review_due', 'reviewer_group', 'checklist', 'instructions', 'control_reference',
             'enabled',
             'tags', 'custom_fields', 'created', 'last_updated',
         )
@@ -54,7 +54,7 @@ class RecordReviewSerializer(serializers.Serializer):
     object_id = serializers.IntegerField(min_value=1)
     result = serializers.ChoiceField(choices=ResultChoices, default=ResultChoices.CONFIRMED)
     comment = serializers.CharField(required=False, allow_blank=True, default='')
-    # One answer per check point of the policy, in the policy's order.
+    # One answer per checklist item of the policy, in the policy's order.
     checks = serializers.ListField(
         child=serializers.ChoiceField(choices=CheckResultChoices), required=False, default=list,
     )

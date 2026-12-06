@@ -56,20 +56,20 @@ def _journal(review, obj, user):
 
 
 def _checks(policy, answers):
-    """Pair the policy's check points with the reviewer's answers, given in
-    the same order."""
+    """Pair the policy's checklist items with the reviewer's answers, given
+    in the same order."""
     answers = list(answers or ())
     valid = {value for value, _label in CheckResultChoices}
-    if len(answers) != len(policy.check_points) or not set(answers) <= valid:
-        raise ValidationError({'checks': _('Answer every check point of the policy: {choices}.').format(
+    if len(answers) != len(policy.checklist) or not set(answers) <= valid:
+        raise ValidationError({'checks': _('Answer every checklist item of the policy: {choices}.').format(
             choices=', '.join(sorted(valid)),
         )})
-    return [{'check': point, 'result': answer} for point, answer in zip(policy.check_points, answers)]
+    return [{'check': point, 'result': answer} for point, answer in zip(policy.checklist, answers)]
 
 
 def record_review(policy, obj, user, result, comment='', checks=()):
     """Save a review of `obj` under `policy`. `checks` holds one answer
-    (CheckResultChoices) per check point of the policy, in order. Who may
+    (CheckResultChoices) per checklist item of the policy, in order. Who may
     review is checked by the caller (status.can_review)."""
     with transaction.atomic():
         review = Review(

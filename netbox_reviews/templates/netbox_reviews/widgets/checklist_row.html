@@ -1,0 +1,20 @@
+{% load i18n %}
+{% comment %}
+One checklist row (forms.ChecklistWidget): arrows to move it, the item's text
+and a remove button. Every row's text box is named after the field.
+{% endcomment %}
+<div class="reviews-checklist-row">
+  <div class="reviews-checklist-move">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-reviews-checklist="up" title="{% trans 'Move up' %}">
+      <i class="mdi mdi-chevron-up"></i>
+    </button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-reviews-checklist="down" title="{% trans 'Move down' %}">
+      <i class="mdi mdi-chevron-down"></i>
+    </button>
+  </div>
+  <input type="text" name="{{ widget.name }}" value="{{ item }}" class="form-control" maxlength="200"
+         placeholder="{% trans 'Checklist item' %}" aria-label="{% trans 'Checklist item' %}">
+  <button type="button" class="btn btn-outline-danger btn-icon" data-reviews-checklist="remove" title="{% trans 'Remove row' %}">
+    <i class="mdi mdi-trash-can-outline"></i>
+  </button>
+</div>

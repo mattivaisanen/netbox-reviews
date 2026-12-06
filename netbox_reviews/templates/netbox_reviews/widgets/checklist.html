@@ -1,0 +1,63 @@
+{% load i18n %}
+{% comment %}
+The policy form's checklist (forms.ChecklistWidget), drawn like a calendar
+event's tasks: a card of rows with an Add button. Rows are saved in the order
+they are listed; the arrows move a row, the bin removes it. Enter in a row
+adds a new row below it instead of saving the form.
+{% endcomment %}
+<div class="card mb-0 reviews-checklist" id="{{ widget.attrs.id }}">
+  <div class="reviews-checklist-rows">
+    {% for item in widget.value %}
+      {% include 'netbox_reviews/widgets/checklist_row.html' %}
+    {% endfor %}
+  </div>
+  {# The empty row that Add copies. #}
+  <template>{% include 'netbox_reviews/widgets/checklist_row.html' with item='' %}</template>
+  <div class="card-footer">
+    <button type="button" class="btn btn-primary" data-reviews-checklist="add">
+      <i class="mdi mdi-plus-thick"></i> {% trans "Add" %}
+    </button>
+  </div>
+</div>
+<style>
+.reviews-checklist-row {
+  display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  gap: .5rem; align-items: center; padding: .75rem;
+}
+.reviews-checklist-row + .reviews-checklist-row { border-top: 1px solid var(--tblr-border-color); }
+.reviews-checklist-move { display: flex; flex-direction: column; gap: .25rem; }
+.reviews-checklist-move .btn { height: 1.125rem; padding: 0; line-height: 1; }
+.reviews-checklist-row > .btn { height: 2.5rem; padding: 0; }
+</style>
+<script>
+  // Add, remove and move checklist rows. Set up once per page.
+  if (!window.reviewsChecklist) {
+    window.reviewsChecklist = true;
+    const addRow = function (list, after) {
+      const row = list.querySelector('template').content.firstElementChild.cloneNode(true);
+      const rows = list.querySelector('.reviews-checklist-rows');
+      rows.insertBefore(row, after ? after.nextElementSibling : null);
+      row.querySelector('input').focus();
+    };
+    document.addEventListener('click', function (event) {
+      const button = event.target.closest('[data-reviews-checklist]');
+      if (!button) { return; }
+      const row = button.closest('.reviews-checklist-row');
+      const action = button.dataset.reviewsChecklist;
+      if (action === 'add') {
+        addRow(button.closest('.reviews-checklist'));
+      } else if (action === 'remove') {
+        row.remove();
+      } else if (action === 'up' && row.previousElementSibling) {
+        row.parentNode.insertBefore(row, row.previousElementSibling);
+      } else if (action === 'down' && row.nextElementSibling) {
+        row.parentNode.insertBefore(row.nextElementSibling, row);
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' || !event.target.matches('.reviews-checklist-row input')) { return; }
+      event.preventDefault();
+      addRow(event.target.closest('.reviews-checklist'), event.target.closest('.reviews-checklist-row'));
+    });
+  }
+</script>

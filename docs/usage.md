@@ -12,7 +12,7 @@
 | Due soon | How many days before the due date the status turns *Due soon*. |
 | First review due | Due date for objects never reviewed under this policy. |
 | Reviewer group | Members may review. The object's owner always may. |
-| Check points | One per line. The reviewer answers each with *Pass*, *Fail* or *Not applicable* when recording a review. |
+| Checklist | Items the reviewer answers one by one with *Pass*, *Fail* or *Not applicable* when recording a review. **Add** a row per item; the arrows change the order, the bin removes an item. |
 | Instructions | How to review; shown when recording a review. Markdown. |
 | Control reference | The requirement this policy implements, as your auditor names it. |
 
@@ -37,9 +37,9 @@ policy with reviews cannot be deleted.
 - Pick a result: *Confirmed* (data is correct), *Corrected* (you fixed
   it), *Issues found* (something is wrong and still open). The last two
   need a comment.
-- If the policy has check points, answer every one. A failed check point
-  rules out *Confirmed*. The review keeps the check points as they read
-  at the time with their answers, and the journal entry lists them.
+- If the policy has a checklist, answer every item. A failed item rules
+  out *Confirmed*. The review keeps the items as they read at the time
+  with their answers, and the journal entry lists them.
 - Through the REST API, `POST /api/plugins/reviews/reviews/` takes the
   answers as `checks`, a list of `pass`, `fail` or `na` in the policy's
   order.

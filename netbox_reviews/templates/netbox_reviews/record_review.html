@@ -28,16 +28,16 @@
     {% render_field form.policy %}
   </div>
 
-  {% if policy and policy.checklist %}
+  {% if policy and policy.instructions %}
     <div class="card mb-3">
       <h2 class="card-header">{% trans "Instructions" %}</h2>
-      <div class="card-body">{{ policy.checklist|markdown }}</div>
+      <div class="card-body">{{ policy.instructions|markdown }}</div>
     </div>
   {% endif %}
 
   {% if form.check_fields %}
     <div class="card mb-3">
-      <h2 class="card-header">{% trans "Check points" %}</h2>
+      <h2 class="card-header">{% trans "Checklist" %}</h2>
       <table class="table table-hover">
         {% for field in form.check_fields %}
           <tr>

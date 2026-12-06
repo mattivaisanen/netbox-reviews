@@ -16,7 +16,7 @@ class PageTests(TestCase):
         self.user = User.objects.create_user(username='admin', password='pw', is_superuser=True)
         self.client.force_login(self.user)
         self.site = make_site()
-        self.policy = make_policy(checklist='- Address correct')
+        self.policy = make_policy(instructions='- Address correct')
         self.site_type = ContentType.objects.get_for_model(Site)
 
     def test_pages(self):
@@ -64,8 +64,26 @@ class PageTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Review.objects.filter(policy=self.policy).count(), 2)
 
-    def test_record_review_with_check_points(self):
-        self.policy.check_points = ['Address correct']
+    def test_policy_checklist_rows(self):
+        """The policy form saves the checklist rows in their listed order,
+        drops empty ones, and with every row removed clears the checklist."""
+        url = reverse('plugins:netbox_reviews:reviewpolicy_edit', args=[self.policy.pk])
+        data = {
+            'name': self.policy.name, 'object_type': self.site_type.pk, 'interval_days': 90, 'due_soon_days': 14,
+            'first_review_due': self.policy.first_review_due.isoformat(), 'enabled': 'on',
+            'checklist': ['Second', ' ', 'First '],
+        }
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.policy.refresh_from_db()
+        self.assertEqual(self.policy.checklist, ['Second', 'First'])
+        self.assertContains(self.client.get(url), 'value="Second"')
+        del data['checklist']
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.policy.refresh_from_db()
+        self.assertEqual(self.policy.checklist, [])
+
+    def test_record_review_with_checklist(self):
+        self.policy.checklist = ['Address correct']
         self.policy.save()
         url = reverse('plugins:netbox_reviews:record_review')
         data = {
@@ -73,7 +91,7 @@ class PageTests(TestCase):
             'result': 'confirmed', 'comment': '',
         }
         self.assertContains(self.client.get(url, data), 'Address correct')
-        # Unanswered check points keep the form open.
+        # Unanswered checklist items keep the form open.
         self.assertEqual(self.client.post(url, data).status_code, 200)
         response = self.client.post(url, {**data, f'check_{self.policy.pk}_0': 'pass'})
         self.assertEqual(response.status_code, 302)

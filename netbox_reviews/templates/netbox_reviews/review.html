@@ -23,7 +23,7 @@
     </div>
     {% if object.checks %}
       <div class="card">
-        <h2 class="card-header">{% trans "Check points" %}</h2>
+        <h2 class="card-header">{% trans "Checklist" %}</h2>
         <table class="table table-hover">
           {% for check, answer, color in object.get_checks_display %}
             <tr><td>{{ check }}</td><td class="text-end">{% badge answer bg_color=color %}</td></tr>

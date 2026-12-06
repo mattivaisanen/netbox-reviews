@@ -125,7 +125,7 @@ class ReviewDeleteView(generic.ObjectDeleteView):
 class RecordReviewView(ConditionalLoginRequiredMixin, View):
     """
     Record a review of one object or of many at once (same policy, result,
-    comment and check point answers). Opened from an object's Reviews panel,
+    comment and checklist answers). Opened from an object's Reviews panel,
     or from an object list with the ticked rows:
     ?object_type=<id>&pk=<id>&pk=<id>[&policy=<id>].
     """

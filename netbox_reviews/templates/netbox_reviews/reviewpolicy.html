@@ -40,10 +40,10 @@
       {% endif %}
     </div>
     <div class="card">
-      <h2 class="card-header">{% trans "Check points" %}</h2>
-      {% if object.check_points %}
+      <h2 class="card-header">{% trans "Checklist" %}</h2>
+      {% if object.checklist %}
         <ol class="list-group list-group-flush list-group-numbered">
-          {% for point in object.check_points %}<li class="list-group-item">{{ point }}</li>{% endfor %}
+          {% for item in object.checklist %}<li class="list-group-item">{{ item }}</li>{% endfor %}
         </ol>
       {% else %}
         <div class="card-body text-secondary">{% trans "None" %}</div>
@@ -52,7 +52,7 @@
     <div class="card">
       <h2 class="card-header">{% trans "Instructions" %}</h2>
       <div class="card-body">
-        {% if object.checklist %}{{ object.checklist|markdown }}{% else %}<span class="text-secondary">{% trans "None" %}</span>{% endif %}
+        {% if object.instructions %}{{ object.instructions|markdown }}{% else %}<span class="text-secondary">{% trans "None" %}</span>{% endif %}
       </div>
     </div>
     {% include 'inc/panels/custom_fields.html' %}

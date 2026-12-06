@@ -4,14 +4,15 @@
 
 New:
 
-- Check points on review policies: a list of points the reviewer answers
-  one by one with Pass, Fail or Not applicable when recording a review.
-  Each review keeps the answers, and a failed check point rules out the
-  result Confirmed.
+- Checklist on review policies: items the reviewer answers one by one
+  with Pass, Fail or Not applicable when recording a review. Items are
+  added, moved and removed as rows on the policy form. Each review keeps
+  the answers, and a failed item rules out the result Confirmed.
 
 Changed:
 
-- A policy's "Checklist" is now called "Instructions".
+- A policy's "Checklist" text is now called "Instructions". In the REST
+  API it is `instructions`; `checklist` is now the list of checklist items.
 - Shorter labels, headings and empty-table text on the Review status,
   Audit summary and Findings pages. "Only what I may review" is now
   "I can review".
