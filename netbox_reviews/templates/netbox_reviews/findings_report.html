@@ -5,7 +5,7 @@
 {% block title %}{% trans "Findings" %}{% endblock %}
 
 {% block subtitle %}
-  <div class="text-secondary">{% trans "Open findings from every check, without an active exception." %}</div>
+  <div class="text-secondary">{% trans "Open findings without an active exception" %}</div>
 {% endblock %}
 
 {% block controls %}
@@ -23,7 +23,10 @@
         {{ check.label }}
       </label>
     {% endfor %}
-    <button type="submit" class="btn btn-primary ms-auto"><i class="mdi mdi-filter"></i> {% trans "Apply" %}</button>
+    <div class="btn-list ms-auto">
+      <a href="{{ request.path }}" class="btn btn-outline-danger"><i class="mdi mdi-backspace" aria-hidden="true"></i> {% trans "Reset" %}</a>
+      <button type="submit" class="btn btn-primary"><i class="mdi mdi-magnify" aria-hidden="true"></i> {% trans "Search" %}</button>
+    </div>
   </div>
 </form>
 
@@ -47,7 +50,7 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="5" class="text-center text-muted">&mdash; {% trans "No open findings found" %} &mdash;</td></tr>
+        <tr><td colspan="5" class="text-center text-muted">&mdash; {% trans "No findings found" %} &mdash;</td></tr>
       {% endfor %}
     </tbody>
   </table>

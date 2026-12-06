@@ -138,7 +138,7 @@ class StatusFilterForm(forms.Form):
     """Filters of the Review status report."""
     policy_id = forms.ModelMultipleChoiceField(queryset=ReviewPolicy.objects.none(), required=False, label=_('Policy'))
     status = forms.MultipleChoiceField(choices=ReviewStatusChoices, required=False, label=_('Status'))
-    mine = forms.BooleanField(required=False, label=_('Only what I may review'))
+    mine = forms.BooleanField(required=False, label=_('I can review'))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

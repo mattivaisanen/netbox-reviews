@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Changed:
+
+- Shorter labels, headings and empty-table text on the Review status,
+  Audit summary and Findings pages. "Only what I may review" is now
+  "I can review".
+
 Fixed:
 
 - The filters on the Review status and Audit summary pages line up in one
