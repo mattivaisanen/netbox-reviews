@@ -1,5 +1,4 @@
 {% extends 'generic/_base.html' %}
-{% load form_helpers %}
 {% load helpers %}
 {% load i18n %}
 
@@ -13,11 +12,19 @@
 
 {% block content %}
 <form method="get" class="card mb-3">
-  <div class="card-body row g-3 align-items-end">
-    <div class="col-md-4">{% render_field form.policy_id %}</div>
-    <div class="col-md-4">{% render_field form.status %}</div>
-    <div class="col-md-2">{% render_field form.mine %}</div>
-    <div class="col-md-2 text-end"><button type="submit" class="btn btn-primary"><i class="mdi mdi-filter"></i> {% trans "Apply" %}</button></div>
+  <div class="card-body">
+    {# Status gets the wider column: a multi-select grows taller as its chips wrap. #}
+    <div class="row g-3">
+      <div class="col-md-4">{% include 'netbox_reviews/inc/filter_field.html' with field=form.policy_id %}</div>
+      <div class="col-md-8">{% include 'netbox_reviews/inc/filter_field.html' with field=form.status %}</div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+      {% include 'netbox_reviews/inc/filter_field.html' with field=form.mine %}
+      <div class="btn-list">
+        <a href="{{ request.path }}" class="btn btn-outline-danger"><i class="mdi mdi-backspace" aria-hidden="true"></i> {% trans "Reset" %}</a>
+        <button type="submit" class="btn btn-primary"><i class="mdi mdi-magnify" aria-hidden="true"></i> {% trans "Search" %}</button>
+      </div>
+    </div>
   </div>
 </form>
 
@@ -42,7 +49,7 @@
           <td>{{ entry.counts.due_soon }}</td>
         </tr>
       {% empty %}
-        <tr><td colspan="7" class="text-center text-secondary">{% trans "No review policies." %}</td></tr>
+        <tr><td colspan="7" class="text-center text-muted">&mdash; {% trans "No review policies found" %} &mdash;</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -74,7 +81,7 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="7" class="text-center text-secondary">{% trans "Nothing matches." %}</td></tr>
+        <tr><td colspan="7" class="text-center text-muted">&mdash; {% trans "No objects found" %} &mdash;</td></tr>
       {% endfor %}
     </tbody>
   </table>

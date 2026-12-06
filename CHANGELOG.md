@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Fixed:
+
+- The filters on the Review status and Audit summary pages line up in one
+  row, and empty tables say what was not found.
+
 ## 0.1.0 (2026-12-04)
 
 New:

@@ -1,0 +1,15 @@
+{% load form_helpers %}
+{# One field of a report filter row: label above the input, so fields line up side by side. #}
+{# render_field puts the label in a column beside the input, which only suits full-width forms. #}
+{% if field|widget_type == 'checkboxinput' %}
+  <div class="form-check mb-0">
+    {{ field }}
+    <label for="{{ field.id_for_label }}" class="form-check-label">{{ field.label }}</label>
+  </div>
+{% else %}
+  <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+  {{ field }}
+{% endif %}
+{% for error in field.errors %}
+  <div class="form-text text-danger" role="alert">{{ error }}</div>
+{% endfor %}
