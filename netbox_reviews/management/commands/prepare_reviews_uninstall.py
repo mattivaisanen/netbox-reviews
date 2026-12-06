@@ -3,10 +3,10 @@ Remove what would break NetBox pages once this plugin is gone. Run it while
 the plugin is still installed, right before taking it out of PLUGINS.
 
 Many NetBox pages load the object behind each row they list. Once the
-plugin's models are gone, a row pointing at a review policy, review or
-exception can't be loaded and the whole page fails with a server error:
+plugin's models are gone, a row pointing at a review policy or review
+can't be loaded and the whole page fails with a server error:
 Notifications, Bookmarks, Subscriptions, Changelog, Journal Entries, and the
-REST API lists behind them. A tag used on an exception breaks that tag's
+REST API lists behind them. A tag used on a policy breaks that tag's
 page, and a custom field offered on policies breaks that field's page. A
 dashboard with the Reviews widget can't be loaded either.
 

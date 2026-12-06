@@ -22,34 +22,17 @@ Django's apps only when you call a function.
 
 | Name | What it does |
 |---|---|
-| `API_VERSION` | `1`. |
-| `register_finding(key, label, model, find, description='')` | Adds a check. `find()` takes no arguments and returns the offending objects: a queryset, or an iterable of objects or `(object, detail text)` pairs. `model` is the class or `'app_label.model'` of what it finds, or `None` for several types. Call it from your plugin's `ready()`; it does not touch the database. |
-| `active_exception_for(obj, finding_key=None)` | The active exception on `obj`, or `None`. With a key: one for that key or one covering all findings. |
+| `API_VERSION` | `2`. |
 | `review_status(obj)` | A list of `ReviewStatus` (`policy_id`, `policy_name`, `last_reviewed`, `reviewed_by`, `due`, `status`, `overdue`), one per enabled policy that covers `obj`. |
-| `exception_add_url(obj, finding_key='', return_url='')` | The "Add exception" form, filled in for the object and finding. |
 | `STATUS_OK`, `STATUS_DUE_SOON`, `STATUS_OVERDUE`, `STATUS_NEVER` | Values of `ReviewStatus.status`. |
-| `EXCEPTION_ACTIVE`, `EXCEPTION_EXPIRED`, `EXCEPTION_CLOSED` | Exception statuses. |
 
-## Finding keys
-
-Exceptions refer to a check by its key, so a key must never change once
-released. Prefix keys with your plugin's name (`myplugin.unpatched`).
+Version 2 removed findings and exceptions (`register_finding`,
+`active_exception_for`, `exception_add_url`, `EXCEPTION_*`). Check
+`API_VERSION` before calling anything.
 
 ## Example
 
 ```python
-class MyPluginConfig(PluginConfig):
-    def ready(self):
-        super().ready()
-        if reviews is not None:
-            from .models import Server
-
-            reviews.register_finding(
-                'myplugin.no_backup', 'Server without backup', Server,
-                lambda: Server.objects.filter(backup_policy__isnull=True),
-                description='A server has no backup policy.',
-            )
+if reviews is not None and reviews.API_VERSION == 2:
+    overdue = any(state.overdue for state in reviews.review_status(device))
 ```
-
-The check's findings then appear on the Findings page and in the audit
-summary, and each can be accepted as an exception.

@@ -22,21 +22,17 @@ from datetime import date, datetime
 
 __all__ = (
     'API_VERSION',
-    'EXCEPTION_ACTIVE',
-    'EXCEPTION_CLOSED',
-    'EXCEPTION_EXPIRED',
     'ReviewStatus',
     'STATUS_DUE_SOON',
     'STATUS_NEVER',
     'STATUS_OK',
     'STATUS_OVERDUE',
-    'active_exception_for',
-    'exception_add_url',
-    'register_finding',
     'review_status',
 )
 
-API_VERSION = 1
+#: 2: findings and exceptions were removed (register_finding,
+#: active_exception_for, exception_add_url, EXCEPTION_*).
+API_VERSION = 2
 
 #: ReviewStatus.status values. Equal to choices.ReviewStatusChoices
 #: (checked by tests/test_public.py).
@@ -44,11 +40,6 @@ STATUS_OK = 'ok'
 STATUS_DUE_SOON = 'due_soon'
 STATUS_OVERDUE = 'overdue'
 STATUS_NEVER = 'never'
-
-#: Exception statuses, equal to choices.ExceptionStatusChoices.
-EXCEPTION_ACTIVE = 'active'
-EXCEPTION_EXPIRED = 'expired'
-EXCEPTION_CLOSED = 'closed'
 
 
 @dataclass(frozen=True)
@@ -70,47 +61,6 @@ class ReviewStatus:
         return self.status == STATUS_OVERDUE
 
 
-def register_finding(key, label, model, find, description=''):
-    """
-    Register a check, so its findings show in the Findings report and can
-    be accepted as exceptions. Call it from your plugin's ready(); it does
-    not touch the database.
-
-    key: a stable text key, e.g. 'myplugin.flow_without_conduit'. Exceptions
-        refer to it, so never rename it.
-    label: what people see, e.g. 'Data flow without a conduit'.
-    model: the model (class or 'app_label.model') of the objects it finds,
-        or None for several types.
-    find: a function without arguments returning the offending objects: a
-        queryset, or an iterable of objects or of (object, detail text)
-        pairs. Called when a report or object page needs it.
-    description: one sentence on what the check means (optional).
-    """
-    from .findings import register
-
-    register(key, label, model, find, description)
-
-
-def active_exception_for(obj, finding_key=None):
-    """
-    The active exception (neither expired nor closed) on `obj`, or None.
-    With `finding_key`, only one that covers that finding: one for that key
-    or a blanket one (no key). The one expiring last wins.
-    """
-    from django.contrib.contenttypes.models import ContentType
-
-    from .models import RiskException, active_exceptions_q
-
-    if obj is None or obj.pk is None:
-        return None
-    exceptions = RiskException.objects.filter(
-        active_exceptions_q(), object_type=ContentType.objects.get_for_model(obj), object_id=obj.pk,
-    )
-    if finding_key:
-        exceptions = exceptions.filter(finding__in=(finding_key, ''))
-    return exceptions.order_by('-expires', '-pk').first()
-
-
 def review_status(obj):
     """[ReviewStatus] for every enabled review policy that covers `obj`
     (empty if none does)."""
@@ -130,23 +80,3 @@ def review_status(obj):
         for state in states_for(obj)
     ]
 
-
-def exception_add_url(obj, finding_key='', return_url=''):
-    """
-    The address of the "Add exception" form, filled in for `obj` and
-    `finding_key` (empty: all findings on the object). After saving, the
-    user goes to `return_url` if given. Use it for an "Accept risk" link.
-    """
-    from urllib.parse import urlencode
-
-    from django.contrib.contenttypes.models import ContentType
-    from django.urls import reverse
-
-    query = {
-        'object_type': ContentType.objects.get_for_model(obj).pk,
-        'object_id': obj.pk,
-        'finding': finding_key or '',
-    }
-    if return_url:
-        query['return_url'] = return_url
-    return f"{reverse('plugins:netbox_reviews:riskexception_add')}?{urlencode(query)}"

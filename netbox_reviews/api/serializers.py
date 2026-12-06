@@ -3,12 +3,11 @@ from rest_framework import serializers
 from core.models import ObjectType
 from netbox.api.fields import ChoiceField, ContentTypeField
 from netbox.api.serializers import NetBoxModelSerializer, ValidatedModelSerializer
-from tenancy.api.serializers import ContactSerializer
 from users.api.serializers import GroupSerializer, UserSerializer
 
 from ..choices import CheckResultChoices, ResultChoices
 from ..filters import reviewable_types
-from ..models import Review, ReviewPolicy, RiskException
+from ..models import Review, ReviewPolicy
 
 
 def object_types():
@@ -59,23 +58,3 @@ class RecordReviewSerializer(serializers.Serializer):
         child=serializers.ChoiceField(choices=CheckResultChoices), required=False, default=list,
     )
 
-
-class RiskExceptionSerializer(NetBoxModelSerializer):
-    object_type = ContentTypeField(queryset=object_types())
-    risk_owner = ContactSerializer(nested=True, required=False, allow_null=True)
-    accepted_by = UserSerializer(nested=True, read_only=True)
-    status = serializers.CharField(read_only=True)
-
-    class Meta:
-        model = RiskException
-        fields = (
-            'id', 'url', 'display_url', 'display', 'object_type', 'object_id', 'object_repr', 'finding', 'status',
-            'reason', 'measures', 'risk_owner', 'accepted_by', 'accepted_at', 'expires', 'closed_at',
-            'closing_note', 'tags', 'custom_fields', 'created', 'last_updated',
-        )
-        read_only_fields = ('object_repr', 'accepted_at', 'closed_at', 'closing_note')
-        brief_fields = ('id', 'url', 'display', 'object_repr', 'finding', 'status', 'expires')
-
-    def create(self, validated_data):
-        validated_data['accepted_by'] = self.context['request'].user
-        return super().create(validated_data)

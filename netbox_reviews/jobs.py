@@ -1,14 +1,11 @@
 """
-The daily job: tells people about reviews that turn due soon or overdue,
-and about exceptions that expire soon. Runs in NetBox's background worker.
+The daily job: tells people about reviews that turn due soon or overdue.
+Runs in NetBox's background worker.
 
 Each notice goes out once (SentNotice), as a NetBox notification (the bell,
 if the `notifications` setting is on) and as a NetBox event, so Event
-Rules can send e-mail or call webhooks. Who is told:
-
-- reviews: the policy's reviewer group and the object's owner;
-- exceptions: whoever accepted the exception (a risk owner is a contact,
-  which has no NetBox account; Event Rules can reach them).
+Rules can send e-mail or call webhooks. Who is told: the policy's reviewer
+group and the object's owner.
 """
 import logging
 from datetime import timedelta
@@ -23,8 +20,8 @@ from extras.models import Notification
 from netbox.jobs import JobRunner, system_job
 from netbox.plugins.utils import get_plugin_config
 
-from .event_types import EXCEPTION_EXPIRING, REVIEW_DUE, REVIEW_OVERDUE
-from .models import ReviewPolicy, RiskException, SentNotice, active_exceptions_q
+from .event_types import REVIEW_DUE, REVIEW_OVERDUE
+from .models import ReviewPolicy, SentNotice
 from .status import annotate, reviewers
 
 logger = logging.getLogger('netbox_reviews.jobs')
@@ -86,26 +83,6 @@ def review_notices(today=None):
     return sent
 
 
-def exception_notices(today=None):
-    """Notices for exceptions expiring soon. Returns how many."""
-    today = today or timezone.localdate()
-    days = int(get_plugin_config(APP, 'exception_warning_days'))
-    expiring = RiskException.objects.filter(
-        active_exceptions_q(today), expires__lte=today + timedelta(days=days),
-    ).select_related('accepted_by', 'risk_owner')
-    sent = 0
-    for exception in expiring:
-        if not _once(f'{EXCEPTION_EXPIRING}:{exception.pk}:{exception.expires}'):
-            continue
-        users = [exception.accepted_by] if exception.accepted_by and exception.accepted_by.is_active else []
-        _notify(exception, EXCEPTION_EXPIRING, users, {
-            'expires': exception.expires.isoformat(), 'finding': exception.finding,
-            'risk_owner': str(exception.risk_owner) if exception.risk_owner else '',
-        })
-        sent += 1
-    return sent
-
-
 @system_job(interval=24 * 60)
 class ReviewNoticesJob(JobRunner):
     class Meta:
@@ -113,6 +90,4 @@ class ReviewNoticesJob(JobRunner):
 
     def run(self, *args, **kwargs):
         SentNotice.objects.filter(sent_at__lt=timezone.now() - KEEP_SENT).delete()
-        reviews = review_notices()
-        exceptions = exception_notices()
-        self.logger.info(f'Sent {reviews} review notices and {exceptions} exception notices.')
+        self.logger.info(f'Sent {review_notices()} review notices.')

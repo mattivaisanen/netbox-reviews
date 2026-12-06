@@ -5,15 +5,11 @@ Users only ever see objects they may view (NetBox object permissions).
 """
 import csv
 from dataclasses import dataclass
-from datetime import timedelta
-
 from django.db.models import Count
 from django.http import HttpResponse
-from django.utils import timezone
 
-from . import findings
-from .choices import ExceptionStatusChoices, ResultChoices, ReviewStatusChoices
-from .models import Review, ReviewPolicy, RiskException, active_exceptions_q
+from .choices import ResultChoices, ReviewStatusChoices
+from .models import Review, ReviewPolicy
 from .status import annotate, reviewable_q
 
 
@@ -114,19 +110,9 @@ def status_report(user, policies, statuses=None, mine=False):
     return summary, ChainedRows(parts)
 
 
-def finding_rows(user, keys=None):
-    """[Finding] open in every check (or only `keys`)."""
-    rows = []
-    for check in findings.all_checks():
-        if keys and check.key not in keys:
-            continue
-        rows.extend(findings.open_findings(check, user))
-    return rows
-
-
 def audit_summary(user, after, before):
-    """Everything on the audit summary page, for reviews and exceptions
-    between `after` and `before` (dates, inclusive)."""
+    """Everything on the audit summary page, for reviews between `after`
+    and `before` (dates, inclusive)."""
     policies = ReviewPolicy.objects.restrict(user, 'view').filter(enabled=True).select_related('object_type')
     summary, _rows = status_report(user, policies)
     reviews = Review.objects.restrict(user, 'view').filter(
@@ -137,27 +123,10 @@ def audit_summary(user, after, before):
         entry['reviews_in_period'] = by_policy.get(entry['policy'].pk, 0)
     results = dict.fromkeys(ResultChoices.values(), 0)
     results.update(dict(reviews.order_by().values_list('result').annotate(n=Count('pk'))))
-
-    today = timezone.localdate()
-    exceptions = RiskException.objects.restrict(user, 'view')
-    active = exceptions.filter(active_exceptions_q(today))
-    exception_counts = {
-        ExceptionStatusChoices.ACTIVE: active.count(),
-        ExceptionStatusChoices.EXPIRED: exceptions.filter(closed_at__isnull=True, expires__lt=today).count(),
-        'accepted_in_period': exceptions.filter(accepted_at__date__gte=after, accepted_at__date__lte=before).count(),
-        'closed_in_period': exceptions.filter(closed_at__date__gte=after, closed_at__date__lte=before).count(),
-        'expiring_30': active.filter(expires__lte=today + timedelta(days=30)).count(),
-        'blanket': active.filter(finding='').count(),
-    }
-    check_counts = [
-        {'check': check, 'open': len(findings.open_findings(check, user))} for check in findings.all_checks()
-    ]
     return {
         'policies': summary,
         'reviews_total': reviews.count(),
         'results': [(ResultChoices.colors.get(key), label, results.get(key, 0)) for key, label in ResultChoices],
-        'exceptions': exception_counts,
-        'checks': check_counts,
     }
 
 

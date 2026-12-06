@@ -51,7 +51,7 @@ def covered_objects(policy):
 
 
 def reviewable_types():
-    """Object types policies and exceptions can apply to: NetBox objects
+    """Object types policies can apply to: NetBox objects
     (those that can be bookmarked), this plugin's own left out."""
     from django.contrib.contenttypes.models import ContentType
 

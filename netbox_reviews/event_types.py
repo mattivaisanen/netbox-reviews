@@ -16,13 +16,10 @@ from netbox.registry import registry
 REVIEW_DUE = 'netbox_reviews.review_due'
 #: A review is overdue (sent once per object, policy and due date).
 REVIEW_OVERDUE = 'netbox_reviews.review_overdue'
-#: An exception expires soon (sent once per exception and expiry date).
-EXCEPTION_EXPIRING = 'netbox_reviews.exception_expiring'
 
 EVENT_TYPES = (
     (REVIEW_DUE, _('Review due soon'), 'info'),
     (REVIEW_OVERDUE, _('Review overdue'), 'warning'),
-    (EXCEPTION_EXPIRING, _('Exception expiring'), 'warning'),
 )
 
 

@@ -1,7 +1,7 @@
 from django.test import TestCase
 
 from .. import public
-from ..choices import ExceptionStatusChoices, ResultChoices, ReviewStatusChoices
+from ..choices import ResultChoices, ReviewStatusChoices
 from ..recording import record_review
 from .utils import make_policy, make_site, make_user
 
@@ -11,10 +11,6 @@ class PublicTests(TestCase):
         self.assertEqual(
             {public.STATUS_OK, public.STATUS_DUE_SOON, public.STATUS_OVERDUE, public.STATUS_NEVER},
             set(ReviewStatusChoices.values()),
-        )
-        self.assertEqual(
-            {public.EXCEPTION_ACTIVE, public.EXCEPTION_EXPIRED, public.EXCEPTION_CLOSED},
-            set(ExceptionStatusChoices.values()),
         )
 
     def test_review_status(self):
@@ -28,12 +24,9 @@ class PublicTests(TestCase):
         self.assertEqual((state.policy_name, state.status, state.reviewed_by), ('Site review', 'ok', 'reviewer'))
         self.assertFalse(state.overdue)
 
-    def test_exception_add_url_fills_the_form(self):
-        from django.contrib.auth import get_user_model
 
-        site = make_site()
-        url = public.exception_add_url(site, 'ot.no_owner', return_url='/back/')
-        self.client.force_login(get_user_model().objects.create_user('admin', is_superuser=True))
-        response = self.client.get(url)
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('finding=ot.no_owner', url)
+    def test_findings_and_exceptions_are_gone(self):
+        # Removed in API version 2; plugins that check API_VERSION skip them.
+        self.assertEqual(public.API_VERSION, 2)
+        for name in ('register_finding', 'active_exception_for', 'exception_add_url'):
+            self.assertFalse(hasattr(public, name), name)

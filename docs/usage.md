@@ -46,15 +46,6 @@ policy with reviews cannot be deleted.
 
 Reviews cannot be edited. Only superusers can delete one.
 
-## Exceptions
-
-An exception accepts one finding on one object until its expiry date.
-Add one from the Findings page (**Accept risk**), from an object's Reviews
-panel, or under **Reviews → Exceptions**. To renew, add a new one; to end
-early, press **Close** and say why. *All findings on the object* is
-possible but shows separately in reports, because it hides every future
-finding too.
-
 ## Reports
 
 | Page | Shows |
@@ -62,6 +53,4 @@ finding too.
 | My Reviews | What you may review and is not OK. |
 | Review Status | Per policy: objects, % on time, overdue and never reviewed; every object with its status. CSV export. |
 | Review History | Every review, filterable by policy, result, reviewer and date. Export from the list. |
-| Findings | Open findings from all checks. CSV export. |
-| Exceptions | The exception register, filterable by status, expiry and owner. |
-| Audit Summary | One printable page for a period: policies, reviews, exceptions and open findings. |
+| Audit Summary | One printable page for a period: policies and reviews. |

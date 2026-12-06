@@ -13,9 +13,19 @@ Changed:
 
 - A policy's "Checklist" text is now called "Instructions". In the REST
   API it is `instructions`; `checklist` is now the list of checklist items.
-- Shorter labels, headings and empty-table text on the Review status,
-  Audit summary and Findings pages. "Only what I may review" is now
+- Shorter labels, headings and empty-table text on the Review status and
+  Audit summary pages. "Only what I may review" is now
   "I can review".
+
+Removed:
+
+- Findings and exceptions (accepted risks), with the Findings and
+  Exceptions pages, their REST API, the "Exception expiring" notice and
+  the `max_exception_days` and `exception_warning_days` settings. The
+  plugin now only does reviews. Upgrading deletes existing exceptions.
+- `netbox_reviews.public` API version 2: `register_finding`,
+  `active_exception_for`, `exception_add_url` and the `EXCEPTION_*`
+  values are gone.
 
 Fixed:
 

@@ -43,15 +43,3 @@ class ReviewStatusChoices(ChoiceSet):
         (NEVER, _('Never reviewed'), 'orange'),
     )
 
-
-class ExceptionStatusChoices(ChoiceSet):
-    """Where an exception stands. Computed from its dates, never stored."""
-    ACTIVE = 'active'
-    EXPIRED = 'expired'
-    CLOSED = 'closed'
-
-    CHOICES = (
-        (ACTIVE, _('Active'), 'green'),
-        (EXPIRED, _('Expired'), 'red'),
-        (CLOSED, _('Closed'), 'gray'),
-    )

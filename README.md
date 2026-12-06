@@ -10,12 +10,9 @@ plugin makes that check a scheduled, recorded task:
   whom ("every active firewall, every 90 days, by the network team").
   NetBox shows what is due and overdue, and reviewers confirm an object
   with one click, or many objects at once from a list.
-- **Exceptions:** when something is knowingly left as it is, record it as
-  an accepted risk with a reason, compensating measures, a risk owner and
-  an expiry date. Expired exceptions come back as open findings.
-- **Audit reports:** review status, review history, open findings and the
-  exception register, as filterable pages, CSV exports and a printable
-  audit summary for a chosen period.
+- **Audit reports:** review status and review history as filterable
+  pages and CSV exports, and a printable audit summary for a chosen
+  period.
 
 It works with any NetBox object type, including other plugins' models.
 
@@ -34,17 +31,14 @@ It works with any NetBox object type, including other plugins' models.
   permission to add reviews may.
 - Every review is kept as an unchangeable record with a copy of the
   object's data, and is also written to the object's **journal**.
-- **Findings** come from checks. The plugin has one itself ("Review
-  overdue"); other plugins can add theirs. A finding is open until an
-  active exception covers it.
 - A daily background job tells reviewers about reviews that are due soon
-  or overdue, and tells whoever accepted an exception before it expires,
-  through NetBox notifications and Event Rules (for e-mail or webhooks).
+  or overdue, through NetBox notifications and Event Rules (for e-mail or
+  webhooks).
 
 ## What stays the same
 
 The plugin never changes NetBox's own tables or other objects' data. All
-due dates, statuses and findings are computed from its own three tables.
+due dates and statuses are computed from its own tables.
 
 ## Requirements
 
@@ -79,9 +73,8 @@ Then add a policy under **Reviews → Review Policies**, and give users the
 
 | To... | Permission |
 |---|---|
-| See the panel, status and reports | view on review policies, reviews and exceptions |
+| See the panel, status and reports | view on review policies and reviews |
 | Record reviews | add on reviews |
-| Accept, close or edit exceptions | add / change on exceptions |
 | Manage policies | add / change / delete on review policies |
 
 ## Upgrading

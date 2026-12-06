@@ -1,15 +1,9 @@
-from datetime import timedelta
-
-from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
-from django.utils import timezone
 
-from dcim.models import Site
 from extras.models import Notification
 from users.models import Group
 
-from ..jobs import exception_notices, review_notices
-from ..models import RiskException
+from ..jobs import review_notices
 from .utils import make_policy, make_site, make_user
 
 
@@ -30,13 +24,3 @@ class NoticeTests(TestCase):
         make_policy(first_due_in_days=60)
         self.assertEqual(review_notices(), 0)
 
-    def test_expiring_exception(self):
-        site = make_site()
-        user = make_user()
-        RiskException.objects.create(
-            object_type=ContentType.objects.get_for_model(Site), object_id=site.pk, reason='Test',
-            expires=timezone.localdate() + timedelta(days=10), accepted_by=user,
-        )
-        self.assertEqual(exception_notices(), 1)
-        self.assertEqual(exception_notices(), 0)
-        self.assertTrue(Notification.objects.filter(user=user, event_type='netbox_reviews.exception_expiring').exists())

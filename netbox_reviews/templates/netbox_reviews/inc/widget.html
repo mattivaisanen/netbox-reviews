@@ -11,12 +11,5 @@
         <span class="badge text-bg-{% if count %}{{ color }}{% else %}secondary{% endif %}">{{ count }}</span>
       </a>
     {% endfor %}
-    {% if expiring is not None %}
-      <a href="{% url 'plugins:netbox_reviews:riskexception_list' %}?expires_within=30"
-         class="list-group-item list-group-item-action px-1 py-2 d-flex justify-content-between align-items-center">
-        <span>{% trans "Exceptions expiring in 30 days" %}</span>
-        <span class="badge text-bg-{% if expiring %}orange{% else %}secondary{% endif %}">{{ expiring }}</span>
-      </a>
-    {% endif %}
   </div>
 {% endif %}

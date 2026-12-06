@@ -5,7 +5,7 @@ from django.urls import reverse
 from dcim.models import Site
 from users.models import User
 
-from ..models import Review, RiskException
+from ..models import Review
 from .utils import make_policy, make_site
 
 
@@ -20,22 +20,13 @@ class PageTests(TestCase):
         self.site_type = ContentType.objects.get_for_model(Site)
 
     def test_pages(self):
-        exception = RiskException.objects.create(
-            object_type=self.site_type, object_id=self.site.pk, reason='Test',
-            expires=self.policy.first_review_due,
-        )
         for url in (
             reverse('plugins:netbox_reviews:reviewpolicy_list'),
             self.policy.get_absolute_url(),
             reverse('plugins:netbox_reviews:reviewpolicy_add'),
             reverse('plugins:netbox_reviews:review_list'),
-            reverse('plugins:netbox_reviews:riskexception_list'),
-            exception.get_absolute_url(),
-            reverse('plugins:netbox_reviews:riskexception_add'),
-            reverse('plugins:netbox_reviews:riskexception_close', args=[exception.pk]),
             reverse('plugins:netbox_reviews:status_report'),
             reverse('plugins:netbox_reviews:my_reviews'),
-            reverse('plugins:netbox_reviews:findings_report'),
             reverse('plugins:netbox_reviews:audit_summary'),
             reverse('plugins:netbox_reviews:status_report') + '?export=csv',
             self.site.get_absolute_url(),
@@ -98,23 +89,6 @@ class PageTests(TestCase):
         review = Review.objects.get(policy=self.policy)
         self.assertEqual(review.checks, [{'check': 'Address correct', 'result': 'pass'}])
         self.assertContains(self.client.get(review.get_absolute_url()), 'Address correct')
-
-    def test_close_exception(self):
-        exception = RiskException.objects.create(
-            object_type=self.site_type, object_id=self.site.pk, reason='Test', expires=self.policy.first_review_due,
-        )
-        self.client.post(reverse('plugins:netbox_reviews:riskexception_close', args=[exception.pk]),
-                         {'closing_note': 'Fixed'})
-        exception.refresh_from_db()
-        self.assertEqual(exception.status, 'closed')
-
-    def test_add_exception_records_who(self):
-        response = self.client.post(reverse('plugins:netbox_reviews:riskexception_add'), {
-            'object_type': self.site_type.pk, 'object_id': self.site.pk, 'finding': '',
-            'reason': 'Accepted', 'expires': self.policy.first_review_due.isoformat(),
-        })
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(RiskException.objects.get().accepted_by, self.user)
 
     def test_api_records_review(self):
         from users.constants import TOKEN_PREFIX

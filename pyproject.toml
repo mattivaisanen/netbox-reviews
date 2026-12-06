@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "netbox-reviews"
 version = "0.1.0"
-description = "Scheduled reviews of NetBox data, documented exceptions for accepted risks, and audit reports."
+description = "Scheduled reviews of NetBox data, with review history and audit reports."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

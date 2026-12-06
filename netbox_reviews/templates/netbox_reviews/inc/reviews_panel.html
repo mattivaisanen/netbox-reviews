@@ -3,63 +3,40 @@
 {# The Reviews panel on an object's page (template_content.ReviewsPanel). #}
 <div class="card">
   <h2 class="card-header">{% trans "Reviews" %}</h2>
-  {% if states %}
-    <table class="table table-hover">
-      <thead>
+  <table class="table table-hover">
+    <thead>
+      <tr>
+        <th>{% trans "Policy" %}</th>
+        <th>{% trans "Last reviewed" %}</th>
+        <th>{% trans "Due" %}</th>
+        <th>{% trans "Status" %}</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for state in states %}
         <tr>
-          <th>{% trans "Policy" %}</th>
-          <th>{% trans "Last reviewed" %}</th>
-          <th>{% trans "Due" %}</th>
-          <th>{% trans "Status" %}</th>
-          <th></th>
+          <td>{{ state.policy|linkify }}</td>
+          <td>
+            {% if state.last_review %}
+              <a href="{{ state.last_review.get_absolute_url }}">{{ state.last_reviewed|isodate }}</a>
+              <div class="small text-secondary">{{ state.last_review.reviewer_name }} · {{ state.last_review.get_result_display }}</div>
+            {% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}
+            {% if state.changes and changelog_url %}
+              <div class="small"><a href="{{ changelog_url }}">{% blocktrans count counter=state.changes %}Changed {{ counter }} time since{% plural %}Changed {{ counter }} times since{% endblocktrans %}</a></div>
+            {% endif %}
+          </td>
+          <td>{{ state.due|isodate }}</td>
+          <td>{% include 'netbox_reviews/inc/status_badge.html' with item=state %}</td>
+          <td class="text-end">
+            {% if state.can_review %}
+              <a href="{{ state.record_url }}&return_url={{ request.path|urlencode }}" class="btn btn-sm btn-primary">
+                <i class="mdi mdi-check"></i> {% trans "Mark reviewed" %}
+              </a>
+            {% endif %}
+          </td>
         </tr>
-      </thead>
-      <tbody>
-        {% for state in states %}
-          <tr>
-            <td>{{ state.policy|linkify }}</td>
-            <td>
-              {% if state.last_review %}
-                <a href="{{ state.last_review.get_absolute_url }}">{{ state.last_reviewed|isodate }}</a>
-                <div class="small text-secondary">{{ state.last_review.reviewer_name }} · {{ state.last_review.get_result_display }}</div>
-              {% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}
-              {% if state.changes and changelog_url %}
-                <div class="small"><a href="{{ changelog_url }}">{% blocktrans count counter=state.changes %}Changed {{ counter }} time since{% plural %}Changed {{ counter }} times since{% endblocktrans %}</a></div>
-              {% endif %}
-            </td>
-            <td>{{ state.due|isodate }}</td>
-            <td>{% include 'netbox_reviews/inc/status_badge.html' with item=state %}</td>
-            <td class="text-end">
-              {% if state.can_review %}
-                <a href="{{ state.record_url }}&return_url={{ request.path|urlencode }}" class="btn btn-sm btn-primary">
-                  <i class="mdi mdi-check"></i> {% trans "Mark reviewed" %}
-                </a>
-              {% endif %}
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  {% endif %}
-  {% if exceptions %}
-    <h3 class="card-header border-top">{% trans "Exceptions" %}</h3>
-    <div class="list-group list-group-flush">
-      {% for exception in exceptions %}
-        <a href="{{ exception.get_absolute_url }}" class="list-group-item list-group-item-action">
-          <div class="d-flex justify-content-between">
-            <span>{{ exception.finding|default:_("All findings") }}</span>
-            <span class="badge text-bg-{{ exception.get_status_color }}">{{ exception.get_status_display }}</span>
-          </div>
-          <div class="small text-secondary">
-            {% blocktrans with date=exception.expires|isodate %}Until {{ date }}{% endblocktrans %}{% if exception.risk_owner %} · {{ exception.risk_owner }}{% endif %}
-          </div>
-        </a>
       {% endfor %}
-    </div>
-  {% endif %}
-  {% if add_exception_url %}
-    <div class="card-footer small">
-      <a href="{{ add_exception_url }}&return_url={{ request.path|urlencode }}"><i class="mdi mdi-shield-alert-outline"></i> {% trans "Add exception" %}</a>
-    </div>
-  {% endif %}
+    </tbody>
+  </table>
 </div>

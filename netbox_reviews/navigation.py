@@ -23,31 +23,10 @@ menu = PluginMenu(
                 link_text=_('Review History'),
                 permissions=['netbox_reviews.view_review'],
             ),
-        )),
-        (_('Risk'), (
-            PluginMenuItem(
-                link='plugins:netbox_reviews:findings_report',
-                link_text=_('Findings'),
-                permissions=['netbox_reviews.view_riskexception'],
-            ),
-            PluginMenuItem(
-                link='plugins:netbox_reviews:riskexception_list',
-                link_text=_('Exceptions'),
-                permissions=['netbox_reviews.view_riskexception'],
-                buttons=(
-                    PluginMenuButton(
-                        link='plugins:netbox_reviews:riskexception_add',
-                        title=_('Add'),
-                        icon_class='mdi mdi-plus-thick',
-                        permissions=['netbox_reviews.add_riskexception'],
-                    ),
-                ),
-            ),
             PluginMenuItem(
                 link='plugins:netbox_reviews:audit_summary',
                 link_text=_('Audit Summary'),
-                permissions=['netbox_reviews.view_reviewpolicy', 'netbox_reviews.view_review',
-                             'netbox_reviews.view_riskexception'],
+                permissions=['netbox_reviews.view_reviewpolicy', 'netbox_reviews.view_review'],
             ),
         )),
         (_('Setup'), (

@@ -19,7 +19,7 @@ from utilities.views import ConditionalLoginRequiredMixin, register_model_view
 from . import filtersets, forms, reports, tables
 from .choices import ReviewStatusChoices
 from .filters import covered_objects
-from .models import Review, ReviewPolicy, RiskException
+from .models import Review, ReviewPolicy
 from .recording import record_review
 from .status import can_review
 
@@ -195,86 +195,6 @@ class RecordReviewView(ConditionalLoginRequiredMixin, View):
 
 
 #
-# Exceptions
-#
-
-@register_model_view(RiskException, 'list', path='', detail=False)
-class RiskExceptionListView(generic.ObjectListView):
-    queryset = RiskException.objects.select_related('object_type', 'risk_owner', 'accepted_by')
-    filterset = filtersets.RiskExceptionFilterSet
-    filterset_form = forms.RiskExceptionFilterForm
-    table = tables.RiskExceptionTable
-    actions = (AddObject, BulkExport, BulkDelete)
-
-
-@register_model_view(RiskException)
-class RiskExceptionView(generic.ObjectView):
-    queryset = RiskException.objects.select_related('object_type', 'risk_owner', 'accepted_by')
-    actions = (EditObject, DeleteObject)
-
-    def get_extra_context(self, request, instance):
-        from .findings import get_check
-
-        return {'check': get_check(instance.finding) if instance.finding else None}
-
-
-@register_model_view(RiskException, 'add', detail=False)
-@register_model_view(RiskException, 'edit')
-class RiskExceptionEditView(generic.ObjectEditView):
-    queryset = RiskException.objects.all()
-    form = forms.RiskExceptionForm
-
-    def alter_object(self, obj, request, url_args, url_kwargs):
-        # Who accepted the risk is recorded, never typed.
-        if not obj.pk:
-            obj.accepted_by = request.user
-            obj.accepted_at = timezone.now()
-        return obj
-
-
-@register_model_view(RiskException, 'delete')
-class RiskExceptionDeleteView(generic.ObjectDeleteView):
-    queryset = RiskException.objects.all()
-
-
-@register_model_view(RiskException, 'bulk_delete', path='delete', detail=False)
-class RiskExceptionBulkDeleteView(generic.BulkDeleteView):
-    queryset = RiskException.objects.all()
-    filterset = filtersets.RiskExceptionFilterSet
-    table = tables.RiskExceptionTable
-
-
-@register_model_view(RiskException, 'close')
-class RiskExceptionCloseView(ConditionalLoginRequiredMixin, View):
-    """End an exception before it expires, with a note on why."""
-
-    def _get(self, request, pk):
-        _require(request, 'netbox_reviews.change_riskexception')
-        return get_object_or_404(RiskException.objects.restrict(request.user, 'change'), pk=pk)
-
-    def get(self, request, pk):
-        exception = self._get(request, pk)
-        return render(request, 'netbox_reviews/riskexception_close.html', {
-            'object': exception, 'form': forms.RiskExceptionCloseForm(),
-        })
-
-    def post(self, request, pk):
-        exception = self._get(request, pk)
-        form = forms.RiskExceptionCloseForm(request.POST)
-        if exception.closed_at:
-            messages.info(request, _('This exception is already closed.'))
-        elif form.is_valid():
-            exception.snapshot()
-            exception.closed_at = timezone.now()
-            exception.closing_note = form.cleaned_data['closing_note']
-            exception.save()
-            messages.success(request, _('Exception closed.'))
-        else:
-            return render(request, 'netbox_reviews/riskexception_close.html', {'object': exception, 'form': form})
-        return redirect(exception.get_absolute_url())
-
-
-#
 # Reports
 #
 
@@ -323,34 +243,11 @@ class StatusReportView(ConditionalLoginRequiredMixin, View):
         })
 
 
-class FindingsReportView(ConditionalLoginRequiredMixin, View):
-    """Open findings from every registered check."""
-
-    def get(self, request):
-        _require(request, 'netbox_reviews.view_riskexception')
-        from .findings import all_checks
-
-        keys = request.GET.getlist('check')
-        rows = reports.finding_rows(request.user, keys=keys)
-        if request.GET.get('export') == 'csv':
-            return reports.csv_response('findings.csv', [
-                _('Finding'), _('Key'), _('Object type'), _('Object'), _('Detail'),
-            ], [
-                [row.check.label, row.check.key, row.content_type.name, str(row.object), row.detail] for row in rows
-            ])
-        page = Paginator(rows, PAGE_SIZE).get_page(request.GET.get('page'))
-        return render(request, 'netbox_reviews/findings_report.html', {
-            'page': page, 'checks': all_checks(), 'selected': keys,
-            'can_accept': request.user.has_perm('netbox_reviews.add_riskexception'),
-        })
-
-
 class AuditSummaryView(ConditionalLoginRequiredMixin, View):
     """One printable page for an audit period."""
 
     def get(self, request):
-        _require(request, 'netbox_reviews.view_reviewpolicy', 'netbox_reviews.view_review',
-                 'netbox_reviews.view_riskexception')
+        _require(request, 'netbox_reviews.view_reviewpolicy', 'netbox_reviews.view_review')
         form = forms.AuditPeriodForm(request.GET)
         form.is_valid()
         today = timezone.localdate()

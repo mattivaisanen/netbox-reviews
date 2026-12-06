@@ -25,12 +25,12 @@ def make_policy(name='Site review', filter='', interval_days=90, first_due_in_da
 
 def make_user(username='reviewer', actions=('view', 'add'), models=('netbox_reviews.review',)):
     """A user with object permissions on the given models (and view on
-    policies, exceptions and sites)."""
+    policies and sites)."""
     user = User.objects.create_user(username=username, password='pw')
     from core.models import ObjectType
 
     permission = ObjectPermission.objects.create(name=f'{username} perms', actions=list(actions))
-    labels = set(models) | {'netbox_reviews.reviewpolicy', 'netbox_reviews.riskexception', 'dcim.site'}
+    labels = set(models) | {'netbox_reviews.reviewpolicy', 'dcim.site'}
     for label in labels:
         app_label, model = label.split('.')
         permission.object_types.add(ObjectType.objects.get(app_label=app_label, model=model))

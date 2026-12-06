@@ -3,9 +3,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
 
 from netbox.forms import NetBoxModelBulkEditForm, NetBoxModelFilterSetForm, NetBoxModelForm
-from tenancy.models import Contact
 from users.models import Group, User
-from utilities.forms import add_blank_choice
 from utilities.forms.fields import (
     CommentField, ContentTypeChoiceField, ContentTypeMultipleChoiceField, DynamicModelChoiceField,
     DynamicModelMultipleChoiceField, TagFilterField,
@@ -13,10 +11,9 @@ from utilities.forms.fields import (
 from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import DatePicker
 
-from . import findings
-from .choices import CheckResultChoices, ExceptionStatusChoices, ResultChoices, ReviewStatusChoices
+from .choices import CheckResultChoices, ResultChoices, ReviewStatusChoices
 from .filters import reviewable_types
-from .models import Review, ReviewPolicy, RiskException
+from .models import Review, ReviewPolicy
 
 YES_NO = forms.Select(choices=(('', '---------'), ('true', _('Yes')), ('false', _('No'))))
 
@@ -212,83 +209,6 @@ class StatusFilterForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['policy_id'].queryset = ReviewPolicy.objects.filter(enabled=True)
-
-
-#
-# Exceptions
-#
-
-def finding_choices(current=''):
-    choices = [('', _('All findings on the object'))]
-    choices += [(check.key, check.label) for check in findings.all_checks()]
-    # An exception for a check that is no longer registered keeps its key.
-    if current and not findings.get_check(current):
-        choices.append((current, current))
-    return choices
-
-
-class RiskExceptionForm(NetBoxModelForm):
-    object_type = ContentTypeChoiceField(queryset=ContentType.objects.none(), label=_('Object type'))
-    object_id = forms.IntegerField(min_value=1, label=_('Object ID'))
-    finding = forms.ChoiceField(choices=(), required=False, label=_('Finding'))
-    risk_owner = DynamicModelChoiceField(queryset=Contact.objects.all(), required=False, label=_('Risk owner'))
-    measures = CommentField(label=_('Compensating measures'), required=False)
-
-    fieldsets = (
-        FieldSet('object_type', 'object_id', 'finding', name=_('What')),
-        FieldSet('reason', 'risk_owner', 'expires', 'tags', name=_('Acceptance')),
-    )
-
-    class Meta:
-        model = RiskException
-        fields = ('object_type', 'object_id', 'finding', 'reason', 'measures', 'risk_owner', 'expires', 'tags')
-        widgets = {'expires': DatePicker(), 'reason': forms.Textarea(attrs={'rows': 3})}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields['object_type'].queryset = reviewable_types()
-        self.fields['finding'].choices = finding_choices(self.instance.finding if self.instance.pk else '')
-        if self.instance.pk:
-            # The object and finding are what was accepted; a different one is a new exception.
-            for name in ('object_type', 'object_id', 'finding'):
-                self.fields[name].disabled = True
-
-
-class RiskExceptionCloseForm(forms.Form):
-    closing_note = forms.CharField(
-        widget=forms.Textarea(attrs={'rows': 3}), label=_('Closing note'),
-        help_text=_('Why the exception is no longer needed, e.g. the finding was fixed.'),
-    )
-
-
-class RiskExceptionFilterForm(NetBoxModelFilterSetForm):
-    model = RiskException
-    fieldsets = (
-        FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('status', 'expires_within', 'blanket', 'finding', name=_('Exception')),
-        FieldSet('object_type_id', 'risk_owner_id', 'accepted_by_id', name=_('Who and what')),
-    )
-    status = forms.MultipleChoiceField(choices=ExceptionStatusChoices, required=False, label=_('Status'))
-    expires_within = forms.IntegerField(required=False, min_value=0, label=_('Expiring within (days)'))
-    blanket = forms.NullBooleanField(required=False, label=_('Covers all findings'), widget=YES_NO)
-    finding = forms.ChoiceField(choices=(), required=False, label=_('Finding'))
-    object_type_id = ContentTypeMultipleChoiceField(
-        queryset=ContentType.objects.none(), required=False, label=_('Object type'),
-    )
-    risk_owner_id = DynamicModelMultipleChoiceField(
-        queryset=Contact.objects.all(), required=False, label=_('Risk owner'),
-    )
-    accepted_by_id = DynamicModelMultipleChoiceField(
-        queryset=User.objects.all(), required=False, label=_('Accepted by'),
-    )
-    tag = TagFilterField(model)
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields['object_type_id'].queryset = reviewable_types()
-        self.fields['finding'].choices = add_blank_choice(
-            [(check.key, check.label) for check in findings.all_checks()]
-        )
 
 
 class AuditPeriodForm(forms.Form):
