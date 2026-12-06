@@ -20,7 +20,7 @@ from django.utils.translation import gettext_lazy as _
 from netbox.models import ChangeLoggedModel, NetBoxModel
 from netbox.plugins.utils import get_plugin_config
 
-from .choices import ExceptionStatusChoices, ResultChoices
+from .choices import CheckResultChoices, ExceptionStatusChoices, ResultChoices
 from .filters import filter_error
 
 APP = 'netbox_reviews'
@@ -57,8 +57,14 @@ class ReviewPolicy(NetBoxModel):
                     'No group and no owner: anyone allowed to add reviews.'),
     )
     checklist = models.TextField(
-        verbose_name=_('checklist'), blank=True,
-        help_text=_('What the reviewer checks. Shown when recording a review. Markdown.'),
+        verbose_name=_('instructions'), blank=True,
+        help_text=_('How to review. Shown when recording a review. Markdown.'),
+    )
+    # Plain text, one entry per check point. A review keeps its own copy of
+    # the text (Review.checks), so editing them never changes old reviews.
+    check_points = models.JSONField(
+        verbose_name=_('check points'), default=list, blank=True,
+        help_text=_('Points the reviewer must answer one by one when recording a review.'),
     )
     control_reference = models.CharField(
         verbose_name=_('control reference'), max_length=200, blank=True,
@@ -88,6 +94,11 @@ class ReviewPolicy(NetBoxModel):
                 raise ValidationError({'object_type': _('This object type is not installed.')})
             if self.filter.strip() and (error := filter_error(model, self.filter)):
                 raise ValidationError({'filter': error})
+        # The REST API accepts any JSON here, so check the shape.
+        if not isinstance(self.check_points, list) or not all(
+            isinstance(point, str) and point.strip() for point in self.check_points
+        ):
+            raise ValidationError({'check_points': _('Give a list of non-empty texts.')})
 
     @property
     def interval(self):
@@ -125,6 +136,9 @@ class Review(ChangeLoggedModel):
         verbose_name=_('object data'), null=True, blank=True,
         help_text=_("The object's data at the time of the review."),
     )
+    # The policy's check points as they read at review time, each with its
+    # answer: [{"check": "<text>", "result": "pass" | "fail" | "na"}].
+    checks = models.JSONField(verbose_name=_('check points'), default=list, blank=True)
 
     class Meta:
         ordering = ('-reviewed_at', '-pk')
@@ -143,10 +157,26 @@ class Review(ChangeLoggedModel):
     def get_result_color(self):
         return ResultChoices.colors.get(self.result)
 
+    def get_checks_display(self):
+        """(check point, answer, answer colour) for each check point."""
+        labels = dict(CheckResultChoices)
+        return [
+            (check['check'], labels.get(check['result'], check['result']),
+             CheckResultChoices.colors.get(check['result']))
+            for check in self.checks
+        ]
+
+    @property
+    def failed_checks(self):
+        return [check['check'] for check in self.checks if check['result'] == CheckResultChoices.FAIL]
+
     def clean(self):
         super().clean()
         if self.result != ResultChoices.CONFIRMED and not self.comment.strip():
             raise ValidationError({'comment': _('Say what was corrected or found.')})
+        # A failed check point means the object was not fine as it was.
+        if self.result == ResultChoices.CONFIRMED and self.failed_checks:
+            raise ValidationError({'result': _('A check point failed: choose Corrected or Issues found.')})
 
 
 def active_exceptions_q(today=None):

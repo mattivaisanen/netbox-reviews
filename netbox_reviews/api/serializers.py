@@ -6,7 +6,7 @@ from netbox.api.serializers import NetBoxModelSerializer, ValidatedModelSerializ
 from tenancy.api.serializers import ContactSerializer
 from users.api.serializers import GroupSerializer, UserSerializer
 
-from ..choices import ResultChoices
+from ..choices import CheckResultChoices, ResultChoices
 from ..filters import reviewable_types
 from ..models import Review, ReviewPolicy, RiskException
 
@@ -23,7 +23,8 @@ class ReviewPolicySerializer(NetBoxModelSerializer):
         model = ReviewPolicy
         fields = (
             'id', 'url', 'display_url', 'display', 'name', 'description', 'object_type', 'filter', 'interval_days',
-            'due_soon_days', 'first_review_due', 'reviewer_group', 'checklist', 'control_reference', 'enabled',
+            'due_soon_days', 'first_review_due', 'reviewer_group', 'check_points', 'checklist', 'control_reference',
+            'enabled',
             'tags', 'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')
@@ -41,7 +42,7 @@ class ReviewSerializer(ValidatedModelSerializer):
         model = Review
         fields = (
             'id', 'url', 'display', 'policy', 'object_type', 'object_id', 'object_repr', 'result', 'comment',
-            'reviewed_by', 'reviewer_name', 'reviewed_at', 'snapshot',
+            'reviewed_by', 'reviewer_name', 'reviewed_at', 'checks', 'snapshot',
         )
         read_only_fields = fields
         brief_fields = ('id', 'url', 'display', 'object_repr', 'result', 'reviewed_at')
@@ -53,6 +54,10 @@ class RecordReviewSerializer(serializers.Serializer):
     object_id = serializers.IntegerField(min_value=1)
     result = serializers.ChoiceField(choices=ResultChoices, default=ResultChoices.CONFIRMED)
     comment = serializers.CharField(required=False, allow_blank=True, default='')
+    # One answer per check point of the policy, in the policy's order.
+    checks = serializers.ListField(
+        child=serializers.ChoiceField(choices=CheckResultChoices), required=False, default=list,
+    )
 
 
 class RiskExceptionSerializer(NetBoxModelSerializer):

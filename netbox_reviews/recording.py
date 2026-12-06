@@ -6,13 +6,14 @@ plugin is removed).
 import logging
 
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils.translation import gettext as _
 
 from netbox.plugins.utils import get_plugin_config
 from utilities.serialization import serialize_object
 
-from .choices import ResultChoices
+from .choices import CheckResultChoices, ResultChoices
 from .models import Review
 
 logger = logging.getLogger('netbox_reviews.recording')
@@ -44,6 +45,9 @@ def _journal(review, obj, user):
     text = _('Reviewed under "{policy}": {result}.').format(
         policy=review.policy.name, result=review.get_result_display(),
     )
+    if review.checks:
+        labels = dict(CheckResultChoices)
+        text += '\n\n' + '\n'.join(f"- {labels[check['result']]}: {check['check']}" for check in review.checks)
     if review.comment:
         text += '\n\n' + review.comment
     JournalEntry.objects.create(
@@ -51,9 +55,22 @@ def _journal(review, obj, user):
     )
 
 
-def record_review(policy, obj, user, result, comment=''):
-    """Save a review of `obj` under `policy`. Who may do it is checked by the
-    caller (status.can_review)."""
+def _checks(policy, answers):
+    """Pair the policy's check points with the reviewer's answers, given in
+    the same order."""
+    answers = list(answers or ())
+    valid = {value for value, _label in CheckResultChoices}
+    if len(answers) != len(policy.check_points) or not set(answers) <= valid:
+        raise ValidationError({'checks': _('Answer every check point of the policy: {choices}.').format(
+            choices=', '.join(sorted(valid)),
+        )})
+    return [{'check': point, 'result': answer} for point, answer in zip(policy.check_points, answers)]
+
+
+def record_review(policy, obj, user, result, comment='', checks=()):
+    """Save a review of `obj` under `policy`. `checks` holds one answer
+    (CheckResultChoices) per check point of the policy, in order. Who may
+    review is checked by the caller (status.can_review)."""
     with transaction.atomic():
         review = Review(
             policy=policy,
@@ -65,6 +82,7 @@ def record_review(policy, obj, user, result, comment=''):
             reviewed_by=user if user and user.is_authenticated else None,
             reviewer_name=(user.get_username() if user and user.is_authenticated else ''),
             snapshot=_snapshot(obj),
+            checks=_checks(policy, checks),
         )
         review.full_clean()
         review.save()

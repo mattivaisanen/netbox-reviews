@@ -24,15 +24,42 @@
     </div>
   </div>
 
+  <div class="field-group my-3">
+    {% render_field form.policy %}
+  </div>
+
   {% if policy and policy.checklist %}
     <div class="card mb-3">
-      <h2 class="card-header">{% trans "Checklist" %}</h2>
+      <h2 class="card-header">{% trans "Instructions" %}</h2>
       <div class="card-body">{{ policy.checklist|markdown }}</div>
     </div>
   {% endif %}
 
+  {% if form.check_fields %}
+    <div class="card mb-3">
+      <h2 class="card-header">{% trans "Check points" %}</h2>
+      <table class="table table-hover">
+        {% for field in form.check_fields %}
+          <tr>
+            <td>
+              {{ field.label }}
+              {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            </td>
+            <td class="text-end text-nowrap">
+              <div class="btn-group btn-group-sm" role="group" aria-label="{{ field.label }}">
+                {% for radio in field %}
+                  {{ radio.tag }}
+                  <label class="btn {% if radio.data.value == 'pass' %}btn-outline-success{% elif radio.data.value == 'fail' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                {% endfor %}
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </table>
+    </div>
+  {% endif %}
+
   <div class="field-group my-3">
-    {% render_field form.policy %}
     {% render_field form.result %}
     {% render_field form.comment %}
   </div>

@@ -50,6 +50,7 @@ class ReviewViewSet(NetBoxReadOnlyModelViewSet):
         try:
             review = record_review(
                 policy, obj, request.user, data.validated_data['result'], data.validated_data['comment'],
+                checks=data.validated_data['checks'],
             )
         except DjangoValidationError as error:
             raise ValidationError(error.message_dict)

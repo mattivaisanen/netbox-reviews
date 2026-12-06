@@ -2,14 +2,23 @@
 
 ## Unreleased
 
+New:
+
+- Check points on review policies: a list of points the reviewer answers
+  one by one with Pass, Fail or Not applicable when recording a review.
+  Each review keeps the answers, and a failed check point rules out the
+  result Confirmed.
+
 Changed:
 
+- A policy's "Checklist" is now called "Instructions".
 - Shorter labels, headings and empty-table text on the Review status,
   Audit summary and Findings pages. "Only what I may review" is now
   "I can review".
 
 Fixed:
 
+- The policy edit form shows the instructions field.
 - The filters on the Review status and Audit summary pages line up in one
   row, and empty tables say what was not found.
 

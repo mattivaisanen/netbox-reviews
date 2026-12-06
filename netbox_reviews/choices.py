@@ -16,6 +16,19 @@ class ResultChoices(ChoiceSet):
     )
 
 
+class CheckResultChoices(ChoiceSet):
+    """The answer to one check point of a review."""
+    PASS = 'pass'
+    FAIL = 'fail'
+    NOT_APPLICABLE = 'na'
+
+    CHOICES = (
+        (PASS, _('Pass'), 'green'),
+        (FAIL, _('Fail'), 'red'),
+        (NOT_APPLICABLE, _('Not applicable'), 'gray'),
+    )
+
+
 class ReviewStatusChoices(ChoiceSet):
     """Where an object stands under a policy. Computed, never stored."""
     OK = 'ok'

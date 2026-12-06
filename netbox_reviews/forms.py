@@ -14,7 +14,7 @@ from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import DatePicker
 
 from . import findings
-from .choices import ExceptionStatusChoices, ResultChoices, ReviewStatusChoices
+from .choices import CheckResultChoices, ExceptionStatusChoices, ResultChoices, ReviewStatusChoices
 from .filters import reviewable_types
 from .models import Review, ReviewPolicy, RiskException
 
@@ -25,23 +25,42 @@ YES_NO = forms.Select(choices=(('', '---------'), ('true', _('Yes')), ('false', 
 # Review policies
 #
 
+class LinesField(forms.CharField):
+    """A list of texts, edited as one text per line. Blank lines are dropped."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault('widget', forms.Textarea(attrs={'rows': 5}))
+        super().__init__(**kwargs)
+
+    def prepare_value(self, value):
+        return '\n'.join(value) if isinstance(value, list) else value
+
+    def to_python(self, value):
+        return [line.strip() for line in (value or '').splitlines() if line.strip()]
+
+
 class ReviewPolicyForm(NetBoxModelForm):
     object_type = ContentTypeChoiceField(queryset=ContentType.objects.none(), label=_('Object type'))
     reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
-    checklist = CommentField(label=_('Checklist'), required=False)
+    checklist = CommentField(label=_('Instructions'), required=False)
+    check_points = LinesField(
+        label=_('Check points'), required=False,
+        help_text=_('One per line. The reviewer answers each with Pass, Fail or Not applicable.'),
+    )
 
     fieldsets = (
         FieldSet('name', 'description', 'control_reference', 'enabled', 'tags', name=_('Policy')),
         FieldSet('object_type', 'filter', name=_('Objects')),
         FieldSet('interval_days', 'due_soon_days', 'first_review_due', name=_('Schedule')),
         FieldSet('reviewer_group', name=_('Reviewers')),
+        FieldSet('check_points', 'checklist', name=_('Review')),
     )
 
     class Meta:
         model = ReviewPolicy
         fields = (
             'name', 'description', 'control_reference', 'enabled', 'object_type', 'filter', 'interval_days',
-            'due_soon_days', 'first_review_due', 'reviewer_group', 'checklist', 'tags',
+            'due_soon_days', 'first_review_due', 'reviewer_group', 'check_points', 'checklist', 'tags',
         )
         widgets = {'first_review_due': DatePicker()}
 
@@ -104,9 +123,42 @@ class BulkReviewForm(ReviewForm):
     def __init__(self, model, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['pk'].queryset = model.objects.all()
-        self.fields['policy'].queryset = ReviewPolicy.objects.filter(
-            enabled=True, object_type=ContentType.objects.get_for_model(model),
-        )
+        policies = ReviewPolicy.objects.filter(enabled=True, object_type=ContentType.objects.get_for_model(model))
+        self.fields['policy'].queryset = policies
+        if not self.is_bound and not self.initial.get('policy') and policies.count() == 1:
+            self.initial['policy'] = policies.first().pk
+
+        # One required answer per check point of the chosen policy. The field
+        # names carry the policy's ID, so answers given before the reviewer
+        # switched to another policy are never taken for this one's.
+        try:
+            self.policy = policies.filter(pk=self['policy'].value()).first()
+        except (TypeError, ValueError):
+            self.policy = None
+        self.check_names = []
+        for index, point in enumerate(self.policy.check_points if self.policy else ()):
+            name = f'check_{self.policy.pk}_{index}'
+            self.fields[name] = forms.ChoiceField(
+                choices=CheckResultChoices, label=point,
+                widget=forms.RadioSelect(attrs={'class': 'btn-check'}),
+            )
+            self.check_names.append(name)
+
+    @property
+    def check_fields(self):
+        return [self[name] for name in self.check_names]
+
+    @property
+    def check_answers(self):
+        """The answers in check point order, for record_review()."""
+        return [self.cleaned_data[name] for name in self.check_names]
+
+    def clean(self):
+        data = super().clean()
+        failed = any(data.get(name) == CheckResultChoices.FAIL for name in self.check_names)
+        if data.get('result') == ResultChoices.CONFIRMED and failed:
+            self.add_error('result', _('A check point failed: choose Corrected or Issues found.'))
+        return data
 
 
 class ReviewFilterForm(NetBoxModelFilterSetForm):

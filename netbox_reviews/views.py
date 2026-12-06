@@ -124,9 +124,10 @@ class ReviewDeleteView(generic.ObjectDeleteView):
 
 class RecordReviewView(ConditionalLoginRequiredMixin, View):
     """
-    Record a review of one object or of many at once (same policy, result
-    and comment). Opened from an object's Reviews panel, or from an object
-    list with the ticked rows: ?object_type=<id>&pk=<id>&pk=<id>[&policy=<id>].
+    Record a review of one object or of many at once (same policy, result,
+    comment and check point answers). Opened from an object's Reviews panel,
+    or from an object list with the ticked rows:
+    ?object_type=<id>&pk=<id>&pk=<id>[&policy=<id>].
     """
     template_name = 'netbox_reviews/record_review.html'
 
@@ -141,14 +142,12 @@ class RecordReviewView(ConditionalLoginRequiredMixin, View):
     def _context(self, request, content_type, model, form):
         pks = form['pk'].value() or []
         objects = reports.visible(request.user, model).filter(pk__in=pks)
-        policy = form['policy'].value()
-        policy = ReviewPolicy.objects.filter(pk=policy).first() if policy else None
         return {
             'form': form,
             'content_type': content_type,
             'objects': objects[:200],
             'object_count': objects.count(),
-            'policy': policy,
+            'policy': form.policy,
             'return_url': _safe_return_url(request, objects[0].get_absolute_url() if objects else '/'),
         }
 
@@ -157,8 +156,6 @@ class RecordReviewView(ConditionalLoginRequiredMixin, View):
         content_type, model = self._model(request)
         initial = {'pk': request.GET.getlist('pk'), 'policy': request.GET.get('policy')}
         form = forms.BulkReviewForm(model, initial=initial)
-        if not initial['policy'] and form.fields['policy'].queryset.count() == 1:
-            form.initial['policy'] = form.fields['policy'].queryset.first().pk
         return render(request, self.template_name, self._context(request, content_type, model, form))
 
     def post(self, request):
@@ -178,7 +175,10 @@ class RecordReviewView(ConditionalLoginRequiredMixin, View):
             if obj.pk not in covered_pks or not can_review(request.user, policy, obj):
                 skipped += 1
                 continue
-            record_review(policy, obj, request.user, form.cleaned_data['result'], form.cleaned_data['comment'])
+            record_review(
+                policy, obj, request.user, form.cleaned_data['result'], form.cleaned_data['comment'],
+                checks=form.check_answers,
+            )
             done += 1
         skipped += len(chosen) - objects.count()
 

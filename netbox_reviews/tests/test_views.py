@@ -64,6 +64,23 @@ class PageTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Review.objects.filter(policy=self.policy).count(), 2)
 
+    def test_record_review_with_check_points(self):
+        self.policy.check_points = ['Address correct']
+        self.policy.save()
+        url = reverse('plugins:netbox_reviews:record_review')
+        data = {
+            'object_type': self.site_type.pk, 'pk': [self.site.pk], 'policy': self.policy.pk,
+            'result': 'confirmed', 'comment': '',
+        }
+        self.assertContains(self.client.get(url, data), 'Address correct')
+        # Unanswered check points keep the form open.
+        self.assertEqual(self.client.post(url, data).status_code, 200)
+        response = self.client.post(url, {**data, f'check_{self.policy.pk}_0': 'pass'})
+        self.assertEqual(response.status_code, 302)
+        review = Review.objects.get(policy=self.policy)
+        self.assertEqual(review.checks, [{'check': 'Address correct', 'result': 'pass'}])
+        self.assertContains(self.client.get(review.get_absolute_url()), 'Address correct')
+
     def test_close_exception(self):
         exception = RiskException.objects.create(
             object_type=self.site_type, object_id=self.site.pk, reason='Test', expires=self.policy.first_review_due,

@@ -20,8 +20,8 @@ PLUGINS_CONFIG = {
 | `journal` | boolean | `True` | Write each review as a journal entry on the reviewed object. |
 
 Everything else is set per review policy in NetBox: object type, filter,
-interval, "due soon" days, first due date, reviewer group, checklist and
-control reference.
+interval, "due soon" days, first due date, reviewer group, check points,
+instructions and control reference.
 
 ## Event Rules
 
