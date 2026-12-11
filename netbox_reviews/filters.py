@@ -50,12 +50,19 @@ def covered_objects(policy):
     return filterset.qs if filterset.is_valid() else queryset.none()
 
 
+#: This plugin's own object types that policies may cover: what is read from sources.
+OWN_REVIEWABLE = ('directorygroup', 'directoryaccount', 'directorymembership')
+
+
 def reviewable_types():
-    """Object types policies can apply to: NetBox objects
-    (those that can be bookmarked), this plugin's own left out."""
+    """Object types policies can apply to: NetBox objects (those that can
+    be bookmarked), and of this plugin's own only the source data."""
     from django.contrib.contenttypes.models import ContentType
+    from django.db.models import Q
 
     from core.models import ObjectType
 
-    types = ObjectType.objects.with_feature('bookmarks').exclude(app_label='netbox_reviews').values('pk')
+    types = ObjectType.objects.with_feature('bookmarks').exclude(
+        Q(app_label='netbox_reviews') & ~Q(model__in=OWN_REVIEWABLE),
+    ).values('pk')
     return ContentType.objects.filter(pk__in=types).order_by('app_label', 'model')

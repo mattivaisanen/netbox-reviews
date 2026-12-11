@@ -27,12 +27,15 @@ __all__ = (
     'STATUS_NEVER',
     'STATUS_OK',
     'STATUS_OVERDUE',
+    'open_review_for',
     'review_status',
 )
 
 #: 2: findings and exceptions were removed (register_finding,
 #: active_exception_for, exception_add_url, EXCEPTION_*).
-API_VERSION = 2
+#: 3: reviews have rounds. ReviewStatus.open_review_id and
+#: open_review_for() were added; nothing was removed.
+API_VERSION = 3
 
 #: ReviewStatus.status values. Equal to choices.ReviewStatusChoices
 #: (checked by tests/test_public.py).
@@ -55,6 +58,8 @@ class ReviewStatus:
     due: date
     #: One of the STATUS_* values.
     status: str
+    #: The open review the object is in under this policy, or None.
+    open_review_id: int | None = None
 
     @property
     def overdue(self):
@@ -76,7 +81,24 @@ def review_status(obj):
             reviewed_by=state.reviewed_by.username if state.reviewed_by else '',
             due=state.due,
             status=state.status,
+            open_review_id=state.open_item.review_id if state.open_item else None,
         )
         for state in states_for(obj)
     ]
+
+
+def open_review_for(obj):
+    """(review name, URL) of each open review `obj` is in, under any policy."""
+    from django.contrib.contenttypes.models import ContentType
+
+    from .choices import RoundStatusChoices
+    from .models import ReviewItem
+
+    if obj is None or obj.pk is None:
+        return []
+    items = ReviewItem.objects.filter(
+        object_type=ContentType.objects.get_for_model(obj), object_id=obj.pk,
+        review__status=RoundStatusChoices.OPEN,
+    ).select_related('review')
+    return [(item.review.name, item.get_absolute_url()) for item in items]
 
