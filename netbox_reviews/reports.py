@@ -1,16 +1,34 @@
 """
-The data behind the audit reports. Views only render what is built here.
+The data behind the reports. Views only render what is built here.
+
+- Review Status: where each object stands under each policy (what is due).
+- Review report: one review as audit evidence (what was reviewed, when,
+  by whom, and what came of it), as a printable page, CSV or Excel.
+- Audit Summary: every review in a period, with an audit pack (ZIP).
 
 Users only ever see objects they may view (NetBox object permissions).
 """
 import csv
+import hashlib
+import io
+import zipfile
 from dataclasses import dataclass
-from django.db.models import Count
-from django.http import HttpResponse
+from datetime import date, datetime
 
-from .choices import ResultChoices, ReviewStatusChoices
+from django.db.models import Count, Q
+from django.http import HttpResponse
+from django.template.loader import render_to_string
+from django.utils import timezone
+from django.utils.text import slugify
+from django.utils.translation import gettext as _
+
+from netbox.plugins.utils import get_plugin_config
+
+from .choices import DecisionChoices, FollowUpChoices, ReviewStatusChoices, RoundStatusChoices, ScopeChoices
 from .models import Review, ReviewPolicy
 from .status import annotate, reviewable_q
+
+XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 
 def visible(user, model):
@@ -18,6 +36,10 @@ def visible(user, model):
     queryset = model.objects.all()
     return queryset.restrict(user, 'view') if hasattr(queryset, 'restrict') else queryset
 
+
+#
+# Review Status
+#
 
 def policy_objects(policy, user, statuses=None, mine=False):
     """The objects `policy` covers that `user` may view, annotated (see
@@ -110,31 +132,357 @@ def status_report(user, policies, statuses=None, mine=False):
     return summary, ChainedRows(parts)
 
 
-def audit_summary(user, after, before):
-    """Everything on the audit summary page, for reviews between `after`
-    and `before` (dates, inclusive)."""
-    policies = ReviewPolicy.objects.restrict(user, 'view').filter(enabled=True).select_related('object_type')
-    summary, _rows = status_report(user, policies)
-    reviews = Review.objects.restrict(user, 'view').filter(
-        reviewed_at__date__gte=after, reviewed_at__date__lte=before,
+#
+# Values in reports
+#
+
+def excel_available():
+    """Excel downloads need openpyxl, an optional dependency."""
+    try:
+        import openpyxl  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _local(value):
+    """Datetimes in NetBox's time zone without tz info (Excel has none)."""
+    if isinstance(value, datetime):
+        # Already-converted (naive) values are kept as they are.
+        if timezone.is_aware(value):
+            value = timezone.localtime(value)
+        return value.replace(tzinfo=None, microsecond=0)
+    return value
+
+
+def as_text(value):
+    """A report value as text, for the printable page and the checksum."""
+    if value is None:
+        return ''
+    if isinstance(value, datetime):
+        return _local(value).strftime('%Y-%m-%d %H:%M')
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)
+
+
+def filename(*parts, extension):
+    return '-'.join(slugify(str(part)) for part in parts if part) + f'.{extension}'
+
+
+#
+# One review
+#
+
+def report_id(review):
+    """A short ID printed on every page, so a printed copy can be found again."""
+    return f'RV-{review.pk:06d}'
+
+
+def reviewers_text(review):
+    names = [str(person) for person in (review.reviewer, review.reviewer_group, review.owner) if person]
+    if review.policy.reviewer_group and review.policy.reviewer_group != review.reviewer_group:
+        names.append(str(review.policy.reviewer_group))
+    return ', '.join(names) or _('Anyone allowed to review')
+
+
+def review_summary(review):
+    """(label, value): what was reviewed."""
+    policy = review.policy
+    return (
+        (_('Report ID'), report_id(review)),
+        (_('Review'), review.name),
+        (_('Policy'), policy.name),
+        (_('Control reference'), policy.control_reference),
+        (_('Object type'), policy.object_type.name if policy.object_type_id else ''),
+        (_('Filter'), policy.filter or _('All objects of the type')),
+        (_('Bundle'), review.bundle_repr),
+        (_('Objects'), review.items.count()),
+        (_('Data as of'), review.data_as_of),
+        (_('Reviewers'), reviewers_text(review)),
+        (_('Status'), review.get_status_display()),
     )
-    by_policy = dict(reviews.order_by().values_list('policy').annotate(n=Count('pk')))
-    for entry in summary:
-        entry['reviews_in_period'] = by_policy.get(entry['policy'].pk, 0)
-    results = dict.fromkeys(ResultChoices.values(), 0)
-    results.update(dict(reviews.order_by().values_list('result').annotate(n=Count('pk'))))
+
+
+def review_timeline(review):
+    """(step, date, by): when it happened and who did it."""
+    steps = [(_('Opened'), review.created, review.opened_by), (_('Due'), review.due_date, '')]
+    if review.status == RoundStatusChoices.COMPLETED:
+        late = review.days_late
+        timing = _('on time') if not late else _('{days} days late').format(days=late)
+        steps.append((f"{_('Completed')} ({timing})", review.completed_at, review.completed_by))
+    elif review.status == RoundStatusChoices.CANCELLED:
+        steps.append((_('Cancelled'), review.last_updated, review.completed_by))
+    return steps
+
+
+def review_outcome(review):
+    """(label, count): what came of it."""
+    counts = review.counts()
+    rows = [(label, counts[value]) for value, label in DecisionChoices if value != DecisionChoices.PENDING]
+    rows.append((_('Deleted before decision'), counts['deleted']))
+    rows.append((_('Pending'), counts['pending']))
+    rows.append((_('Follow-ups open'), counts['follow_up_open']))
+    return rows
+
+
+def _follow_up_text(item):
+    if item.follow_up == FollowUpChoices.OPEN:
+        return _('Open')
+    if item.follow_up == FollowUpChoices.DONE:
+        return f'{as_text(item.follow_up_at)} {item.follow_up_by}: {item.follow_up_note}'
+    return ''
+
+
+def fact_labels(review):
+    """The labels of the facts copied for each object (the same for all objects of a review)."""
+    first = review.items.exclude(facts=[]).first()
+    return [label for label, _value in (first.facts if first else ())]
+
+
+def item_header(review):
+    return (
+        _('Object'), _('Object type'), _('ID'), *fact_labels(review), _('Scope'), _('Checklist'), _('Decision'),
+        _('Comment'), _('Decided by'), _('Decided at'), _('Changes'), _('Follow-up'),
+    )
+
+
+def item_rows(review):
+    """One row per object, in the same columns in every format."""
+    labels = fact_labels(review)
+    items = review.items.select_related('object_type').order_by('object_repr', 'pk')
+    for item in items:
+        facts = dict(item.facts or ())
+        yield (
+            item.object_repr, item.object_type.name, item.object_id, *[facts.get(label, '') for label in labels],
+            item.get_scope_state_display() if item.scope_state != ScopeChoices.IN_SCOPE else '',
+            item.checks_summary(), item.get_decision_display(), item.comment, item.decided_by_name,
+            _local(item.decided_at), item.change_count or '', _follow_up_text(item),
+        )
+
+
+def checklist_rows(review):
+    """(header, rows): one column per checklist item, for Excel's Checklist sheet."""
+    header = (_('Object'), *review.checklist)
+    labels = {'pass': _('Pass'), 'fail': _('Fail'), 'na': _('Not applicable')}
+    rows = []
+    for item in review.items.order_by('object_repr', 'pk'):
+        answers = {check['check']: labels.get(check['result'], check['result']) for check in item.checks}
+        rows.append((item.object_repr, *[answers.get(check, '') for check in review.checklist]))
+    return header, rows
+
+
+def checksum(rows):
+    """SHA-256 of the object rows as text: a printed copy can be matched to the data later."""
+    digest = hashlib.sha256()
+    for row in rows:
+        digest.update('\t'.join(as_text(value) for value in row).encode())
+        digest.update(b'\n')
+    return digest.hexdigest()
+
+
+def review_report_context(review, user):
+    """Everything on the printable review report."""
+    rows = list(item_rows(review))
     return {
-        'policies': summary,
-        'reviews_total': reviews.count(),
-        'results': [(ResultChoices.colors.get(key), label, results.get(key, 0)) for key, label in ResultChoices],
+        'object': review,
+        'report_id': report_id(review),
+        'summary': [(label, as_text(value)) for label, value in review_summary(review)],
+        'timeline': [(step, as_text(when), by) for step, when, by in review_timeline(review)],
+        'outcome': review_outcome(review),
+        'header': item_header(review),
+        'rows': [[as_text(value) for value in row] for row in rows],
+        'decision_column': len(item_header(review)) - 6,
+        'events': review.events.all(),
+        'checksum': checksum(rows),
+        'generated': timezone.now(),
+        'generated_by': user.get_username() if user else '',
+        'signature_lines': get_plugin_config('netbox_reviews', 'signature_lines'),
     }
 
 
-def csv_response(filename, header, rows):
+def review_report_html(review, user):
+    return render_to_string('netbox_reviews/review_report.html', review_report_context(review, user))
+
+
+def review_csv(review):
+    """The object rows as CSV text."""
+    buffer = io.StringIO()
+    # A byte order mark so Excel opens UTF-8 text correctly.
+    buffer.write('﻿')
+    writer = csv.writer(buffer)
+    writer.writerow(item_header(review))
+    for row in item_rows(review):
+        writer.writerow(['' if value is None else value for value in row])
+    return buffer.getvalue()
+
+
+def review_xlsx(review):
+    """The review as an Excel workbook: Summary, Objects, Checklist and Audit trail sheets."""
+    summary = [*review_summary(review), ('', '')]
+    summary += [(step, when if not by else f'{as_text(when)} ({by})') for step, when, by in review_timeline(review)]
+    summary += [('', ''), *review_outcome(review)]
+    if review.closing_comment:
+        summary.append((_('Closing comment'), review.closing_comment))
+    rows = list(item_rows(review))
+    summary.append((_('Checksum (SHA-256)'), checksum(rows)))
+    check_header, check_rows = checklist_rows(review)
+    sheets = [
+        (_('Objects'), item_header(review), rows),
+        (_('Audit trail'), (_('Time'), _('By'), _('Action'), _('Detail')), [
+            (_local(event.time), event.actor_name, event.get_action_display(), event.detail)
+            for event in review.events.all()
+        ]),
+    ]
+    if review.checklist:
+        sheets.insert(1, (_('Checklist'), check_header, check_rows))
+    return workbook_bytes(summary, sheets)
+
+
+#
+# Audit Summary
+#
+
+def audit_reviews(user, after, before, control='', source=None):
+    """Reviews completed or opened in the period that `user` may view, with counts per decision."""
+    reviews = Review.objects.restrict(user, 'view').filter(
+        Q(completed_at__date__gte=after, completed_at__date__lte=before)
+        | Q(created__date__gte=after, created__date__lte=before, status=RoundStatusChoices.OPEN)
+    ).exclude(bundle_key__startswith='object:').select_related('policy')
+    if control:
+        reviews = reviews.filter(policy__control_reference__icontains=control)
+    if source is not None:
+        reviews = reviews.filter(policy__directory_groups__source=source).distinct()
+    counts = {
+        f'n_{value}': Count('items', filter=Q(items__decision=value)) for value in DecisionChoices.values()
+    }
+    return reviews.annotate(
+        item_count=Count('items'), follow_ups=Count('items', filter=Q(items__follow_up=FollowUpChoices.OPEN)),
+        **counts,
+    ).order_by('policy__name', 'completed_at', 'pk')
+
+
+AUDIT_HEADER = (
+    'Review', 'Policy', 'Control', 'Bundle', 'Objects', 'Opened', 'Due', 'Completed', 'Completed by', 'On time',
+    'Approve', 'Corrected', 'Issue found', 'Remove', 'Follow-ups open', 'Report ID',
+)
+
+
+def audit_rows(reviews):
+    for review in reviews:
+        on_time = review.completed_on_time
+        yield (
+            review.name, review.policy.name, review.policy.control_reference, review.bundle_repr, review.item_count,
+            _local(review.created), review.due_date, _local(review.completed_at), review.completed_by,
+            '' if on_time is None else (_('Yes') if on_time else _('No')),
+            review.n_approve, review.n_corrected, review.n_issue, review.n_remove, review.follow_ups,
+            report_id(review),
+        )
+
+
+def audit_summary(user, after, before, control='', source=None):
+    """Everything on the audit summary page."""
+    policies = ReviewPolicy.objects.restrict(user, 'view').filter(enabled=True).select_related('object_type')
+    if control:
+        policies = policies.filter(control_reference__icontains=control)
+    summary, _rows = status_report(user, policies)
+    reviews = list(audit_reviews(user, after, before, control, source))
+    one_object = Review.objects.restrict(user, 'view').filter(
+        bundle_key__startswith='object:', completed_at__date__gte=after, completed_at__date__lte=before,
+    )
+    completed = [review for review in reviews if review.status == RoundStatusChoices.COMPLETED]
+    return {
+        'policies': summary,
+        'reviews': reviews,
+        'totals': {
+            'reviews': len(reviews),
+            'completed': len(completed),
+            'on_time': sum(1 for review in completed if review.completed_on_time),
+            'objects': sum(review.item_count for review in reviews),
+            'follow_ups': sum(review.follow_ups for review in reviews),
+            'one_object': one_object.count(),
+        },
+    }
+
+
+def audit_pack(user, after, before, control='', source=None):
+    """A ZIP: the summary (CSV, Excel if available) and every review's report (printable HTML, CSV, Excel)."""
+    reviews = list(audit_reviews(user, after, before, control, source))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as pack:
+        text = io.StringIO()
+        writer = csv.writer(text)
+        writer.writerow(AUDIT_HEADER)
+        writer.writerows([as_text(value) for value in row] for row in audit_rows(reviews))
+        pack.writestr('audit-summary.csv', '﻿' + text.getvalue())
+        if excel_available():
+            pack.writestr('audit-summary.xlsx', workbook_bytes(
+                [(_('From'), after), (_('Until'), before), (_('Reviews'), len(reviews))],
+                [(_('Reviews'), AUDIT_HEADER, list(audit_rows(reviews)))],
+            ))
+        for review in reviews:
+            base = f'reviews/{report_id(review)}-{slugify(review.name)[:60]}'
+            pack.writestr(f'{base}.html', review_report_html(review, user))
+            pack.writestr(f'{base}.csv', review_csv(review))
+            if excel_available():
+                pack.writestr(f'{base}.xlsx', review_xlsx(review))
+    return buffer.getvalue()
+
+
+#
+# File formats
+#
+
+def csv_response(name, header, rows):
     """A CSV download."""
     response = HttpResponse(content_type='text/csv; charset=utf-8')
-    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response['Content-Disposition'] = f'attachment; filename="{name}"'
+    # A byte order mark so Excel opens UTF-8 text correctly.
+    response.write('﻿')
     writer = csv.writer(response)
     writer.writerow(header)
-    writer.writerows(rows)
+    for row in rows:
+        writer.writerow(['' if value is None else value for value in row])
     return response
+
+
+def file_response(name, content, content_type):
+    response = HttpResponse(content, content_type=content_type)
+    response['Content-Disposition'] = f'attachment; filename="{name}"'
+    return response
+
+
+def workbook_bytes(summary, sheets):
+    """An Excel workbook: a Summary sheet of (label, value), then (title, header, rows) sheets."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = str(_('Summary'))
+    for label, value in summary:
+        sheet.append((str(label), '' if value is None else _local(value) if isinstance(value, datetime) else value))
+        sheet.cell(row=sheet.max_row, column=1).font = Font(bold=True)
+    sheet.column_dimensions['A'].width = 26
+    sheet.column_dimensions['B'].width = 70
+
+    for title, header, rows in sheets:
+        sheet = workbook.create_sheet(str(title)[:31])
+        sheet.append([str(cell) for cell in header])
+        for cell in sheet[1]:
+            cell.font = Font(bold=True)
+        for row in rows:
+            sheet.append(['' if value is None else value for value in row])
+        for index, heading in enumerate(header, start=1):
+            letter = get_column_letter(index)
+            sheet.column_dimensions[letter].width = max(12, min(len(str(heading)) + 2, 50))
+            for cell in sheet[letter][1:]:
+                if isinstance(cell.value, datetime):
+                    cell.number_format = 'yyyy-mm-dd hh:mm'
+        sheet.freeze_panes = 'A2'
+        sheet.auto_filter.ref = sheet.dimensions
+
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()

@@ -13,6 +13,9 @@
 {% block controls %}
   <div class="btn-list d-print-none">
     <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="mdi mdi-printer"></i> {% trans "Print" %}</button>
+    {% if excel %}<a href="{% querystring export='xlsx' %}" class="btn btn-outline-primary"><i class="mdi mdi-microsoft-excel"></i> Excel</a>{% endif %}
+    <a href="{% querystring export='csv' %}" class="btn btn-outline-primary"><i class="mdi mdi-file-delimited-outline"></i> CSV</a>
+    <a href="{% querystring export='pack' %}" class="btn btn-primary"><i class="mdi mdi-folder-zip-outline"></i> {% trans "Audit pack" %}</a>
   </div>
 {% endblock %}
 
@@ -20,8 +23,10 @@
 <form method="get" class="card mb-3 d-print-none">
   <div class="card-body">
     <div class="row g-3 align-items-end">
-      <div class="col-md-4">{% include 'netbox_reviews/inc/filter_field.html' with field=form.after %}</div>
-      <div class="col-md-4">{% include 'netbox_reviews/inc/filter_field.html' with field=form.before %}</div>
+      <div class="col-md-3">{% include 'netbox_reviews/inc/filter_field.html' with field=form.after %}</div>
+      <div class="col-md-3">{% include 'netbox_reviews/inc/filter_field.html' with field=form.before %}</div>
+      <div class="col-md-2">{% include 'netbox_reviews/inc/filter_field.html' with field=form.control %}</div>
+      <div class="col-md-2">{% include 'netbox_reviews/inc/filter_field.html' with field=form.source %}</div>
       <div class="col-md-auto ms-auto btn-list">
         <a href="{{ request.path }}" class="btn btn-outline-danger"><i class="mdi mdi-backspace" aria-hidden="true"></i> {% trans "Reset" %}</a>
         <button type="submit" class="btn btn-primary"><i class="mdi mdi-magnify" aria-hidden="true"></i> {% trans "Search" %}</button>
@@ -30,13 +35,64 @@
   </div>
 </form>
 
+<div class="row mb-3">
+  <div class="col-md-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Totals" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "Reviews" %}</th><td>{{ totals.reviews }}</td></tr>
+        <tr><th scope="row">{% trans "Completed" %}</th><td>{{ totals.completed }}</td></tr>
+        <tr><th scope="row">{% trans "Completed on time" %}</th><td>{{ totals.on_time }}</td></tr>
+        <tr><th scope="row">{% trans "Objects reviewed" %}</th><td>{{ totals.objects }}</td></tr>
+        <tr><th scope="row">{% trans "Follow-ups open" %}</th><td>{{ totals.follow_ups }}</td></tr>
+        <tr><th scope="row">{% trans "Single objects marked reviewed" %}</th><td>{{ totals.one_object }}</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
 <div class="card mb-3">
-  <h2 class="card-header">{% trans "Policies" %}</h2>
+  <h2 class="card-header">{% trans "Reviews" %}</h2>
+  <div class="table-responsive">
+    <table class="table table-hover">
+      <thead>
+        <tr>
+          <th>{% trans "Review" %}</th><th>{% trans "Policy" %}</th><th>{% trans "Control" %}</th><th>{% trans "Objects" %}</th>
+          <th>{% trans "Opened" %}</th><th>{% trans "Due" %}</th><th>{% trans "Completed" %}</th><th>{% trans "Completed by" %}</th>
+          <th>{% trans "On time" %}</th><th>{% trans "Approve" %}</th><th>{% trans "Corrected" %}</th><th>{% trans "Issue found" %}</th>
+          <th>{% trans "Remove" %}</th><th>{% trans "Follow-ups open" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for review in reviews %}
+          <tr>
+            <td><a href="{% url 'plugins:netbox_reviews:review_report_tab' pk=review.pk %}">{{ review.name }}</a></td>
+            <td>{{ review.policy|linkify }}</td>
+            <td>{{ review.policy.control_reference|placeholder }}</td>
+            <td>{{ review.item_count }}</td>
+            <td>{{ review.created|isodate }}</td>
+            <td>{{ review.due_date|isodate }}</td>
+            <td>{{ review.completed_at|isodate|placeholder }}</td>
+            <td>{{ review.completed_by|placeholder }}</td>
+            <td>{% if review.completed_on_time is None %}{{ ''|placeholder }}{% elif review.completed_on_time %}<span class="badge text-bg-green">{% trans "Yes" %}</span>{% else %}<span class="badge text-bg-red">{% blocktrans with days=review.days_late %}{{ days }} days late{% endblocktrans %}</span>{% endif %}</td>
+            <td>{{ review.n_approve }}</td><td>{{ review.n_corrected }}</td><td>{{ review.n_issue }}</td><td>{{ review.n_remove }}</td>
+            <td>{% if review.follow_ups %}<span class="badge text-bg-orange">{{ review.follow_ups }}</span>{% else %}0{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="14" class="text-center text-muted">&mdash; {% trans "No reviews in this period" %} &mdash;</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <h2 class="card-header">{% trans "Status of each policy today" %}</h2>
   <table class="table table-hover">
     <thead>
       <tr>
         <th>{% trans "Policy" %}</th><th>{% trans "Control" %}</th><th>{% trans "Interval" %}</th><th>{% trans "Objects" %}</th>
-        <th>{% trans "On time" %}</th><th>{% trans "Overdue" %}</th><th>{% trans "Never" %}</th><th>{% trans "Reviews" %}</th>
+        <th>{% trans "On time" %}</th><th>{% trans "Overdue" %}</th><th>{% trans "Never" %}</th>
       </tr>
     </thead>
     <tbody>
@@ -49,26 +105,11 @@
           <td>{% if entry.on_time_percent is not None %}{{ entry.on_time_percent }} %{% else %}{{ ''|placeholder }}{% endif %}</td>
           <td><a href="{% url 'plugins:netbox_reviews:status_report' %}?policy_id={{ entry.policy.pk }}&status=overdue">{{ entry.counts.overdue }}</a></td>
           <td><a href="{% url 'plugins:netbox_reviews:status_report' %}?policy_id={{ entry.policy.pk }}&status=never">{{ entry.counts.never }}</a></td>
-          <td><a href="{% url 'plugins:netbox_reviews:review_list' %}?policy_id={{ entry.policy.pk }}&reviewed_after={{ after|date:"Y-m-d" }}&reviewed_before={{ before|date:"Y-m-d" }}">{{ entry.reviews_in_period }}</a></td>
         </tr>
       {% empty %}
-        <tr><td colspan="8" class="text-center text-muted">&mdash; {% trans "No policies found" %} &mdash;</td></tr>
+        <tr><td colspan="7" class="text-center text-muted">&mdash; {% trans "No policies found" %} &mdash;</td></tr>
       {% endfor %}
     </tbody>
   </table>
-</div>
-
-<div class="row">
-  <div class="col-md-4">
-    <div class="card mb-3">
-      <h2 class="card-header">{% trans "Reviews" %}</h2>
-      <table class="table table-hover attr-table">
-        <tr><th scope="row">{% trans "Total" %}</th><td><a href="{% url 'plugins:netbox_reviews:review_list' %}?reviewed_after={{ after|date:"Y-m-d" }}&reviewed_before={{ before|date:"Y-m-d" }}">{{ reviews_total }}</a></td></tr>
-        {% for color, label, count in results %}
-          <tr><th scope="row"><span class="badge text-bg-{{ color }}">{{ label }}</span></th><td>{{ count }}</td></tr>
-        {% endfor %}
-      </table>
-    </div>
-  </div>
 </div>
 {% endblock %}

@@ -1,0 +1,5 @@
+{% load i18n %}
+{# The report header: label/value tables, as on the printable report. #}
+<table class="table table-hover attr-table">
+  {% for label, value in summary %}<tr><th scope="row">{{ label }}</th><td>{{ value|default:"—" }}</td></tr>{% endfor %}
+</table>

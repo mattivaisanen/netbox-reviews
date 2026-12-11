@@ -1,0 +1,92 @@
+{% load i18n %}<!DOCTYPE html>
+{# The review report: a plain page made for printing or "Save as PDF" in the browser. #}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ report_id }} {{ object.name }}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; font-size: 11px; margin: 1.5cm; color: #111; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    h2 { font-size: 14px; margin: 18px 0 6px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #bbb; padding: 3px 5px; text-align: left; vertical-align: top; }
+    th { background: #eee; }
+    table.labels { width: auto; min-width: 50%; }
+    table.labels th { width: 12rem; }
+    .row { display: flex; gap: 24px; }
+    .row > div { flex: 1; }
+    .remove, .issue { color: #b00; font-weight: bold; }
+    .pending { color: #777; }
+    .signature { margin-top: 32px; display: flex; gap: 48px; }
+    .signature div { border-top: 1px solid #111; width: 16rem; padding-top: 4px; }
+    footer { margin-top: 24px; font-size: 9px; color: #555; }
+    .no-print { margin-bottom: 12px; }
+    @media print {
+      .no-print { display: none; } body { margin: 0; }
+      @page { size: A4 landscape; margin: 1cm; }
+      footer { position: fixed; bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print"><button onclick="window.print()">{% trans "Print / Save as PDF" %}</button></div>
+  <h1>{% trans "Review report" %}: {{ object.name }}</h1>
+  <div>{{ report_id }}</div>
+
+  <h2>{% trans "Summary" %}</h2>
+  <table class="labels">
+    {% for label, value in summary %}<tr><th>{{ label }}</th><td>{{ value|linebreaksbr }}</td></tr>{% endfor %}
+  </table>
+
+  <div class="row">
+    <div>
+      <h2>{% trans "Timeline" %}</h2>
+      <table>
+        <thead><tr><th>{% trans "Step" %}</th><th>{% trans "Date" %}</th><th>{% trans "By" %}</th></tr></thead>
+        {% for step, when, by in timeline %}<tr><td>{{ step }}</td><td>{{ when }}</td><td>{{ by }}</td></tr>{% endfor %}
+      </table>
+    </div>
+    <div>
+      <h2>{% trans "Outcome" %}</h2>
+      <table class="labels">
+        {% for label, count in outcome %}<tr><th>{{ label }}</th><td>{{ count }}</td></tr>{% endfor %}
+      </table>
+    </div>
+  </div>
+  {% if object.closing_comment %}
+    <h2>{% trans "Closing comment" %}</h2>
+    <p>{{ object.closing_comment|linebreaksbr }}</p>
+  {% endif %}
+
+  <h2>{% trans "Objects" %}</h2>
+  <table>
+    <thead><tr>{% for title in header %}<th>{{ title }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          {% for value in row %}
+            <td{% if forloop.counter0 == decision_column %} class="{% if value == 'Remove' %}remove{% elif value == 'Issue found' %}issue{% elif value == 'Pending' %}pending{% endif %}"{% endif %}>{{ value }}</td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>{% trans "Audit trail" %}</h2>
+  <table>
+    <thead><tr><th>{% trans "Time" %}</th><th>{% trans "By" %}</th><th>{% trans "Action" %}</th><th>{% trans "Detail" %}</th></tr></thead>
+    {% for event in events %}
+      <tr><td>{{ event.time|date:"Y-m-d H:i" }}</td><td>{{ event.actor_name }}</td><td>{{ event.get_action_display }}</td><td>{{ event.detail }}</td></tr>
+    {% endfor %}
+  </table>
+
+  {% if signature_lines %}
+    <div class="signature">{% for line in signature_lines %}<div>{{ line }}</div>{% endfor %}</div>
+  {% endif %}
+
+  <footer>
+    {{ report_id }} · {% blocktrans with when=generated|date:"Y-m-d H:i" who=generated_by %}Generated {{ when }} by {{ who }}{% endblocktrans %}
+    · SHA-256 {{ checksum }}
+  </footer>
+</body>
+</html>

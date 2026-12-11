@@ -74,7 +74,7 @@
           <td>{{ row.object.review_due|isodate }}</td>
           <td>{% include 'netbox_reviews/inc/status_badge.html' with item=row %}</td>
           <td class="text-end">
-            {% if perms.netbox_reviews.add_review %}
+            {% if perms.netbox_reviews.change_reviewitem and row.policy.per_object %}
               <a href="{% url 'plugins:netbox_reviews:record_review' %}?object_type={{ row.policy.object_type_id }}&pk={{ row.object.pk }}&policy={{ row.policy.pk }}&return_url={{ request.get_full_path|urlencode }}"
                  class="btn btn-sm btn-outline-primary" title="{% trans 'Mark reviewed' %}"><i class="mdi mdi-check"></i></a>
             {% endif %}
