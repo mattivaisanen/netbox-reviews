@@ -3,11 +3,16 @@ from rest_framework import serializers
 from core.models import ObjectType
 from netbox.api.fields import ChoiceField, ContentTypeField
 from netbox.api.serializers import NetBoxModelSerializer, ValidatedModelSerializer
-from users.api.serializers import GroupSerializer, UserSerializer
+from users.api.serializers import GroupSerializer, OwnerSerializer, UserSerializer
 
-from ..choices import CheckResultChoices, ResultChoices
+from ..choices import (
+    AccountTypeChoices, CheckResultChoices, DecisionChoices, FollowUpChoices, MemberSinceSourceChoices,
+    RoundStatusChoices, ScopeChoices, SourceKindChoices,
+)
 from ..filters import reviewable_types
-from ..models import Review, ReviewPolicy
+from ..models import (
+    DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source,
+)
 
 
 def object_types():
@@ -17,44 +22,165 @@ def object_types():
 class ReviewPolicySerializer(NetBoxModelSerializer):
     object_type = ContentTypeField(queryset=object_types())
     reviewer_group = GroupSerializer(nested=True, required=False, allow_null=True)
+    escalation_group = GroupSerializer(nested=True, required=False, allow_null=True)
 
     class Meta:
         model = ReviewPolicy
         fields = (
-            'id', 'url', 'display_url', 'display', 'name', 'description', 'object_type', 'filter', 'interval_days',
-            'due_soon_days', 'first_review_due', 'reviewer_group', 'checklist', 'instructions', 'control_reference',
-            'enabled',
+            'id', 'url', 'display_url', 'display', 'name', 'description', 'object_type', 'filter', 'bundle_by',
+            'columns', 'interval_days', 'review_days', 'due_soon_days', 'reminder_days', 'first_review_due',
+            'reviewer_group', 'escalation_group', 'allow_bulk_approve', 'block_self_review', 'checklist',
+            'instructions', 'control_reference', 'follow_up_days', 'retired_statuses', 'enabled',
             'tags', 'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')
 
 
 class ReviewSerializer(ValidatedModelSerializer):
-    """Reviews are read here; a POST records one (see ReviewViewSet.create)."""
+    """A review (round). Opened on schedule or from a policy's page; read here."""
     url = serializers.HyperlinkedIdentityField(view_name='plugins-api:netbox_reviews-api:review-detail')
     policy = ReviewPolicySerializer(nested=True, read_only=True)
-    object_type = ContentTypeField(read_only=True)
-    result = ChoiceField(choices=ResultChoices, read_only=True)
-    reviewed_by = UserSerializer(nested=True, read_only=True)
+    status = ChoiceField(choices=RoundStatusChoices, read_only=True)
+    reviewer = UserSerializer(nested=True, read_only=True)
+    reviewer_group = GroupSerializer(nested=True, read_only=True)
+    owner = OwnerSerializer(nested=True, read_only=True)
+    counts = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = Review
         fields = (
-            'id', 'url', 'display', 'policy', 'object_type', 'object_id', 'object_repr', 'result', 'comment',
-            'reviewed_by', 'reviewer_name', 'reviewed_at', 'checks', 'snapshot',
+            'id', 'url', 'display', 'name', 'policy', 'bundle_key', 'bundle_repr', 'status', 'due_date', 'data_as_of',
+            'opened_by', 'completed_at', 'completed_by', 'closing_comment', 'checklist', 'reviewer',
+            'reviewer_group', 'owner', 'imported_from', 'counts', 'created', 'last_updated',
         )
         read_only_fields = fields
-        brief_fields = ('id', 'url', 'display', 'object_repr', 'result', 'reviewed_at')
+        brief_fields = ('id', 'url', 'display', 'name', 'status', 'due_date')
+
+    def get_counts(self, obj):
+        return obj.counts()
 
 
-class RecordReviewSerializer(serializers.Serializer):
-    """Input of POST /reviews/."""
-    policy = serializers.PrimaryKeyRelatedField(queryset=ReviewPolicy.objects.filter(enabled=True))
-    object_id = serializers.IntegerField(min_value=1)
-    result = serializers.ChoiceField(choices=ResultChoices, default=ResultChoices.CONFIRMED)
+class ReviewItemSerializer(ValidatedModelSerializer):
+    """One object in one review, with its decision."""
+    url = serializers.HyperlinkedIdentityField(view_name='plugins-api:netbox_reviews-api:reviewitem-detail')
+    review = ReviewSerializer(nested=True, read_only=True)
+    policy = ReviewPolicySerializer(nested=True, read_only=True)
+    object_type = ContentTypeField(read_only=True)
+    decision = ChoiceField(choices=DecisionChoices, read_only=True)
+    scope_state = ChoiceField(choices=ScopeChoices, read_only=True)
+    follow_up = ChoiceField(choices=FollowUpChoices, read_only=True)
+    decided_by = UserSerializer(nested=True, read_only=True)
+
+    class Meta:
+        model = ReviewItem
+        fields = (
+            'id', 'url', 'display', 'review', 'policy', 'object_type', 'object_id', 'object_repr', 'facts',
+            'scope_state', 'decision', 'comment', 'checks', 'decided_by', 'decided_by_name', 'decided_at',
+            'change_count', 'follow_up', 'follow_up_note', 'follow_up_at', 'follow_up_by', 'snapshot',
+        )
+        read_only_fields = fields
+        brief_fields = ('id', 'url', 'display', 'object_repr', 'decision', 'decided_at')
+
+
+class DecideSerializer(serializers.Serializer):
+    """Input of POST review-objects/<id>/decide/."""
+    decision = serializers.ChoiceField(choices=DecisionChoices.DECIDED)
     comment = serializers.CharField(required=False, allow_blank=True, default='')
-    # One answer per checklist item of the policy, in the policy's order.
+    # One answer per checklist item of the review, in its order.
     checks = serializers.ListField(
         child=serializers.ChoiceField(choices=CheckResultChoices), required=False, default=list,
     )
 
+
+class MarkReviewedSerializer(serializers.Serializer):
+    """Input of POST review-objects/: mark one object reviewed under a one-object-per-review policy.
+    "result" (confirmed, corrected, issues) is the 0.1 name of "decision" and still accepted."""
+    policy = serializers.PrimaryKeyRelatedField(queryset=ReviewPolicy.objects.filter(enabled=True))
+    object_id = serializers.IntegerField(min_value=1)
+    decision = serializers.ChoiceField(choices=DecisionChoices.DECIDED, required=False)
+    result = serializers.ChoiceField(choices=('confirmed', 'corrected', 'issues'), required=False)
+    comment = serializers.CharField(required=False, allow_blank=True, default='')
+    checks = serializers.ListField(
+        child=serializers.ChoiceField(choices=CheckResultChoices), required=False, default=list,
+    )
+
+    def validate(self, data):
+        old = {'confirmed': DecisionChoices.APPROVE, 'corrected': DecisionChoices.CORRECTED,
+               'issues': DecisionChoices.ISSUE}
+        data['decision'] = data.get('decision') or old.get(data.get('result'), DecisionChoices.APPROVE)
+        return data
+
+
+class CloseSerializer(serializers.Serializer):
+    """Input of complete/ (comment) and cancel/ (reason)."""
+    comment = serializers.CharField(required=False, allow_blank=True, default='')
+    reason = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+#
+# Sources
+#
+
+class SourceSerializer(NetBoxModelSerializer):
+    kind = ChoiceField(choices=SourceKindChoices)
+
+    class Meta:
+        model = Source
+        fields = (
+            'id', 'url', 'display_url', 'display', 'name', 'kind', 'description', 'enabled', 'sync_interval',
+            'last_sync', 'last_error', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
+        )
+        read_only_fields = ('last_sync', 'last_error')
+        brief_fields = ('id', 'url', 'display', 'name', 'kind')
+
+
+class DirectoryGroupSerializer(NetBoxModelSerializer):
+    """Groups are added from the source; only the review settings can be changed."""
+    source = SourceSerializer(nested=True, read_only=True)
+    policy = ReviewPolicySerializer(nested=True, required=False, allow_null=True)
+    reviewer = UserSerializer(nested=True, required=False, allow_null=True)
+    reviewer_group = GroupSerializer(nested=True, required=False, allow_null=True)
+
+    class Meta:
+        model = DirectoryGroup
+        fields = (
+            'id', 'url', 'display_url', 'display', 'source', 'external_id', 'name', 'distinguished_name',
+            'description', 'when_created', 'in_directory', 'last_synced', 'members_synced', 'policy', 'reviewer',
+            'reviewer_group', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
+        )
+        read_only_fields = (
+            'external_id', 'name', 'distinguished_name', 'description', 'when_created', 'in_directory',
+            'last_synced', 'members_synced',
+        )
+        brief_fields = ('id', 'url', 'display', 'name')
+
+
+class DirectoryAccountSerializer(NetBoxModelSerializer):
+    source = SourceSerializer(nested=True, read_only=True)
+    account_type = ChoiceField(choices=AccountTypeChoices, read_only=True)
+
+    class Meta:
+        model = DirectoryAccount
+        fields = (
+            'id', 'url', 'display_url', 'display', 'source', 'external_id', 'distinguished_name', 'account_type',
+            'sam_account_name', 'display_name', 'user_principal_name', 'email', 'description', 'enabled',
+            'when_created', 'last_logon', 'password_last_set', 'account_expires', 'last_synced', 'tags',
+            'custom_fields', 'created', 'last_updated',
+        )
+        read_only_fields = fields
+        brief_fields = ('id', 'url', 'display', 'sam_account_name')
+
+
+class DirectoryMembershipSerializer(NetBoxModelSerializer):
+    group = DirectoryGroupSerializer(nested=True, read_only=True)
+    account = DirectoryAccountSerializer(nested=True, read_only=True)
+    member_since_source = ChoiceField(choices=MemberSinceSourceChoices, read_only=True)
+
+    class Meta:
+        model = DirectoryMembership
+        fields = (
+            'id', 'url', 'display_url', 'display', 'group', 'account', 'member_since', 'member_since_source',
+            'first_seen', 'last_seen', 'removed_at', 'tags', 'custom_fields', 'created', 'last_updated',
+        )
+        read_only_fields = fields
+        brief_fields = ('id', 'url', 'display')

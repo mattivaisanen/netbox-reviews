@@ -1,0 +1,26 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load i18n %}
+
+{% block extra_controls %}{% include 'netbox_reviews/inc/review_controls.html' %}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <table class="table table-hover">
+    <thead><tr><th>{% trans "Time" %}</th><th>{% trans "By" %}</th><th>{% trans "Action" %}</th><th>{% trans "Detail" %}</th></tr></thead>
+    <tbody>
+      {% for event in page.object_list %}
+        <tr>
+          <td class="text-nowrap">{{ event.time|isodatetime }}</td>
+          <td>{{ event.actor_name|placeholder }}</td>
+          <td>{{ event.get_action_display }}</td>
+          <td>{% if event.item %}<a href="{{ event.item.get_absolute_url }}">{{ event.detail }}</a>{% else %}{{ event.detail|placeholder }}{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4" class="text-center text-muted">&mdash; {% trans "No events" %} &mdash;</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'netbox_reviews/inc/pager.html' %}
+{% endblock %}

@@ -3,23 +3,30 @@ from django.contrib.contenttypes.models import ContentType
 from django.utils.translation import gettext_lazy as _
 
 from netbox.forms import NetBoxModelBulkEditForm, NetBoxModelFilterSetForm, NetBoxModelForm
-from users.models import Group, User
+from users.models import Group, Owner, User
 from utilities.forms.fields import (
     CommentField, ContentTypeChoiceField, ContentTypeMultipleChoiceField, DynamicModelChoiceField,
     DynamicModelMultipleChoiceField, TagFilterField,
 )
 from utilities.forms.rendering import FieldSet
-from utilities.forms.widgets import DatePicker
+from utilities.forms.widgets import DatePicker, HTMXSelect
 
-from .choices import CheckResultChoices, ResultChoices, ReviewStatusChoices
+from .bundles import bundle_choices, default_bundle_by
+from .choices import (
+    AccountTypeChoices, CheckResultChoices, DecisionChoices, FollowUpChoices, ReviewStatusChoices,
+    RoundStatusChoices, ScopeChoices, SourceKindChoices,
+)
 from .filters import reviewable_types
-from .models import Review, ReviewPolicy
+from .models import (
+    DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source,
+)
+from .models.reviews import BUNDLE_ALL, BUNDLE_OBJECT
 
 YES_NO = forms.Select(choices=(('', '---------'), ('true', _('Yes')), ('false', _('No'))))
 
 
 #
-# Review policies
+# Small fields
 #
 
 class ChecklistWidget(forms.Widget):
@@ -53,9 +60,63 @@ class ChecklistField(forms.Field):
         return [item.strip() for item in value or () if item and item.strip()]
 
 
+class TextListField(forms.CharField):
+    """A list of texts typed with commas between them: "status, site, owner"."""
+
+    def prepare_value(self, value):
+        return ', '.join(str(item) for item in value) if isinstance(value, (list, tuple)) else value
+
+    def to_python(self, value):
+        value = super().to_python(value)
+        return [item.strip() for item in value.split(',') if item.strip()]
+
+
+class DayListField(TextListField):
+    """A list of whole numbers of days: "14, 7, 3, 2, 1". Kept in falling order."""
+
+    def to_python(self, value):
+        items = super().to_python(value)
+        try:
+            days = sorted({int(item) for item in items}, reverse=True)
+        except ValueError:
+            raise forms.ValidationError(_('Give whole numbers of days, separated by commas.'))
+        if any(day < 0 for day in days):
+            raise forms.ValidationError(_('Days cannot be negative.'))
+        return days
+
+
+#
+# Review policies
+#
+
 class ReviewPolicyForm(NetBoxModelForm):
-    object_type = ContentTypeChoiceField(queryset=ContentType.objects.none(), label=_('Object type'))
+    object_type = ContentTypeChoiceField(
+        queryset=ContentType.objects.none(), label=_('Object type'),
+        # Re-draws the form, so "One review per" lists this type's fields.
+        widget=HTMXSelect(),
+    )
+    bundle_by = forms.ChoiceField(
+        label=_('One review per'), required=False,
+        help_text=_('How objects are bundled into reviews. Each review has its own reviewers and due date.'),
+    )
     reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
+    escalation_group = DynamicModelChoiceField(
+        queryset=Group.objects.all(), required=False, label=_('Escalation group'),
+        help_text=_('Told about overdue reviews, completed reviews and follow-ups left open.'),
+    )
+    reminder_days = DayListField(
+        label=_('Reminders (days before due)'), required=False, initial='14, 7, 3, 2, 1',
+        help_text=_('Reviewers are reminded on each of these days while objects are left to decide.'),
+    )
+    columns = TextListField(
+        label=_('Columns'), required=False,
+        help_text=_("Field names of the object shown to reviewers and in reports, e.g. <code>status, site, "
+                    "owner</code>. Empty: a default for the object type."),
+    )
+    retired_statuses = TextListField(
+        label=_('Retired statuses'), required=False,
+        help_text=_('Status values that close a Remove follow-up, e.g. <code>decommissioning, offline</code>.'),
+    )
     checklist = ChecklistField(
         label=_('Checklist'), required=False,
         help_text=_('The reviewer answers each item with Pass, Fail or Not applicable.'),
@@ -64,23 +125,45 @@ class ReviewPolicyForm(NetBoxModelForm):
 
     fieldsets = (
         FieldSet('name', 'description', 'control_reference', 'enabled', 'tags', name=_('Policy')),
-        FieldSet('object_type', 'filter', name=_('Objects')),
-        FieldSet('interval_days', 'due_soon_days', 'first_review_due', name=_('Schedule')),
-        FieldSet('reviewer_group', name=_('Reviewers')),
+        FieldSet('object_type', 'filter', 'bundle_by', 'columns', name=_('Objects')),
+        FieldSet(
+            'interval_days', 'review_days', 'first_review_due', 'due_soon_days', 'reminder_days', name=_('Schedule'),
+        ),
+        FieldSet('reviewer_group', 'escalation_group', 'allow_bulk_approve', 'block_self_review', name=_('Reviewers')),
         FieldSet('checklist', 'instructions', name=_('Review')),
+        FieldSet('follow_up_days', 'retired_statuses', name=_('Follow-up')),
     )
 
     class Meta:
         model = ReviewPolicy
         fields = (
-            'name', 'description', 'control_reference', 'enabled', 'object_type', 'filter', 'interval_days',
-            'due_soon_days', 'first_review_due', 'reviewer_group', 'checklist', 'instructions', 'tags',
+            'name', 'description', 'control_reference', 'enabled', 'object_type', 'filter', 'bundle_by', 'columns',
+            'interval_days', 'review_days', 'first_review_due', 'due_soon_days', 'reminder_days', 'reviewer_group',
+            'escalation_group', 'allow_bulk_approve', 'block_self_review', 'checklist', 'instructions',
+            'follow_up_days', 'retired_statuses', 'tags',
         )
         widgets = {'first_review_due': DatePicker()}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['object_type'].queryset = reviewable_types()
+        model = self._chosen_model()
+        if model is None:
+            self.fields['bundle_by'].choices = [
+                (BUNDLE_OBJECT, _('Object (each object on its own)')), (BUNDLE_ALL, _('Policy (all objects together)')),
+            ]
+            return
+        self.fields['bundle_by'].choices = bundle_choices(model)
+        if not self.instance.pk and not self.is_bound:
+            self.initial.setdefault('bundle_by', default_bundle_by(model))
+
+    def _chosen_model(self):
+        """The model of the object type picked in the form (or saved on the policy)."""
+        value = self.data.get('object_type') or self.initial.get('object_type') or self.instance.object_type_id
+        if isinstance(value, ContentType):
+            return value.model_class()
+        content_type = ContentType.objects.filter(pk=value).first() if str(value or '').isdigit() else None
+        return content_type.model_class() if content_type else None
 
 
 class ReviewPolicyFilterForm(NetBoxModelFilterSetForm):
@@ -104,40 +187,178 @@ class ReviewPolicyBulkEditForm(NetBoxModelBulkEditForm):
     model = ReviewPolicy
     enabled = forms.NullBooleanField(required=False, label=_('Enabled'), widget=YES_NO)
     interval_days = forms.IntegerField(required=False, min_value=1, label=_('Interval (days)'))
+    review_days = forms.IntegerField(required=False, min_value=1, label=_('Time to review (days)'))
     due_soon_days = forms.IntegerField(required=False, min_value=0, label=_('Due soon (days)'))
     reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
+    escalation_group = DynamicModelChoiceField(
+        queryset=Group.objects.all(), required=False, label=_('Escalation group'),
+    )
+    allow_bulk_approve = forms.NullBooleanField(required=False, label=_('Allow approving several at once'),
+                                                widget=YES_NO)
 
-    fieldsets = (FieldSet('enabled', 'interval_days', 'due_soon_days', 'reviewer_group'),)
-    nullable_fields = ('reviewer_group',)
+    fieldsets = (FieldSet(
+        'enabled', 'interval_days', 'review_days', 'due_soon_days', 'reviewer_group', 'escalation_group',
+        'allow_bulk_approve',
+    ),)
+    nullable_fields = ('reviewer_group', 'escalation_group')
 
 
 #
 # Reviews
 #
 
-class ReviewForm(forms.Form):
-    """Record a review (of one object, or of many at once)."""
-    result = forms.ChoiceField(choices=ResultChoices, initial=ResultChoices.CONFIRMED, label=_('Result'))
+class OpenReviewForm(forms.Form):
+    """Open a review by hand, from the policy's page."""
+    bundle = forms.ChoiceField(label=_('Objects'))
+    due_date = forms.DateField(label=_('Due date'), widget=DatePicker())
+    name = forms.CharField(label=_('Name'), max_length=200, required=False,
+                           help_text=_('Empty: the policy and bundle name with the month.'))
+
+    def __init__(self, bundles, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['bundle'].choices = bundles
+
+
+class ReviewEditForm(forms.Form):
+    """What may change on an open review: its name, due date and reviewers."""
+    name = forms.CharField(label=_('Name'), max_length=200)
+    due_date = forms.DateField(label=_('Due date'), widget=DatePicker())
+    reviewer = DynamicModelChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
+    reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
+    owner = DynamicModelChoiceField(queryset=Owner.objects.all(), required=False, label=_('Owner'))
+
+
+class DecisionForm(forms.Form):
+    """One object's checklist answers and decision ("Submit and next")."""
+    decision = forms.ChoiceField(
+        choices=[(value, label) for value, label in DecisionChoices if value != DecisionChoices.PENDING],
+        widget=forms.RadioSelect(attrs={'class': 'btn-check'}), label=_('Decision'),
+    )
     comment = forms.CharField(
         widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Comment'),
-        help_text=_('Required unless the result is Confirmed.'),
+        help_text=_('Required unless the decision is Approve.'),
     )
+    version = forms.CharField(widget=forms.HiddenInput(), required=False)
+
+    def __init__(self, checklist, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.check_names = []
+        for index, item in enumerate(checklist):
+            name = f'check_{index}'
+            self.fields[name] = forms.ChoiceField(
+                choices=CheckResultChoices, label=item, widget=forms.RadioSelect(attrs={'class': 'btn-check'}),
+            )
+            self.check_names.append(name)
+
+    @property
+    def check_fields(self):
+        return [self[name] for name in self.check_names]
+
+    @property
+    def check_answers(self):
+        """The answers in checklist order, for recording.decide()."""
+        return [self.cleaned_data[name] for name in self.check_names]
 
     def clean(self):
         data = super().clean()
-        if data.get('result') != ResultChoices.CONFIRMED and not (data.get('comment') or '').strip():
-            self.add_error('comment', _('Say what was corrected or found.'))
+        decision = data.get('decision')
+        if decision and decision != DecisionChoices.APPROVE and not (data.get('comment') or '').strip():
+            self.add_error('comment', _('Say what was corrected, found or why it should go.'))
+        failed = any(data.get(name) == CheckResultChoices.FAIL for name in self.check_names)
+        if decision == DecisionChoices.APPROVE and failed:
+            self.add_error('decision', _('A checklist item failed: Approve is not possible.'))
         return data
 
 
-class BulkReviewForm(ReviewForm):
+class CompleteReviewForm(forms.Form):
+    comment = forms.CharField(
+        widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Closing comment'),
+        help_text=_('Shown in the report, e.g. what was agreed with the owner.'),
+    )
+
+
+class CancelReviewForm(forms.Form):
+    reason = forms.CharField(widget=forms.Textarea(attrs={'rows': 2}), label=_('Reason'))
+
+
+class FollowUpForm(forms.Form):
+    note = forms.CharField(
+        max_length=500, label=_('What was done'),
+        help_text=_('e.g. "Removed from the group, ticket 1234".'),
+    )
+
+
+class ReviewFilterForm(NetBoxModelFilterSetForm):
+    model = Review
+    fieldsets = (
+        FieldSet('q', 'filter_id'),
+        FieldSet('policy_id', 'status', 'bundled', name=_('Review')),
+        FieldSet('reviewer_id', 'reviewer_group_id', 'owner_id', name=_('Reviewers')),
+        FieldSet('due_after', 'due_before', 'completed_after', 'completed_before', name=_('When')),
+    )
+    policy_id = DynamicModelMultipleChoiceField(queryset=ReviewPolicy.objects.all(), required=False, label=_('Policy'))
+    status = forms.MultipleChoiceField(choices=RoundStatusChoices, required=False, label=_('Status'))
+    bundled = forms.NullBooleanField(
+        required=False, label=_('Bundled'), widget=YES_NO,
+        help_text=_('No: only the one-object reviews made by "Mark reviewed".'),
+    )
+    reviewer_id = DynamicModelMultipleChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
+    reviewer_group_id = DynamicModelMultipleChoiceField(
+        queryset=Group.objects.all(), required=False, label=_('Reviewer group'),
+    )
+    owner_id = DynamicModelMultipleChoiceField(queryset=Owner.objects.all(), required=False, label=_('Owner'))
+    due_after = forms.DateField(required=False, label=_('Due from'), widget=DatePicker())
+    due_before = forms.DateField(required=False, label=_('Due until'), widget=DatePicker())
+    completed_after = forms.DateField(required=False, label=_('Completed from'), widget=DatePicker())
+    completed_before = forms.DateField(required=False, label=_('Completed until'), widget=DatePicker())
+
+
+class ReviewItemFilterForm(NetBoxModelFilterSetForm):
+    model = ReviewItem
+    fieldsets = (
+        FieldSet('q', 'filter_id'),
+        FieldSet('policy_id', 'review_id', 'object_type_id', name=_('Review')),
+        FieldSet('decision', 'failed', 'follow_up', 'scope_state', 'decided_by_id', name=_('Decision')),
+        FieldSet('decided_after', 'decided_before', name=_('When')),
+    )
+    policy_id = DynamicModelMultipleChoiceField(queryset=ReviewPolicy.objects.all(), required=False, label=_('Policy'))
+    review_id = DynamicModelMultipleChoiceField(queryset=Review.objects.all(), required=False, label=_('Review'))
+    object_type_id = ContentTypeMultipleChoiceField(
+        queryset=ContentType.objects.none(), required=False, label=_('Object type'),
+    )
+    decision = forms.MultipleChoiceField(choices=DecisionChoices, required=False, label=_('Decision'))
+    failed = forms.NullBooleanField(required=False, label=_('A checklist item failed'), widget=YES_NO)
+    follow_up = forms.MultipleChoiceField(choices=FollowUpChoices, required=False, label=_('Follow-up'))
+    scope_state = forms.MultipleChoiceField(choices=ScopeChoices, required=False, label=_('Scope'))
+    decided_by_id = DynamicModelMultipleChoiceField(queryset=User.objects.all(), required=False,
+                                                    label=_('Decided by'))
+    decided_after = forms.DateField(required=False, label=_('From'), widget=DatePicker())
+    decided_before = forms.DateField(required=False, label=_('Until'), widget=DatePicker())
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['object_type_id'].queryset = reviewable_types()
+
+
+class MarkReviewedForm(forms.Form):
+    """Mark one object, or many at once, reviewed under a one-object-per-review policy."""
     pk = forms.ModelMultipleChoiceField(queryset=ContentType.objects.none(), widget=forms.MultipleHiddenInput())
     policy = forms.ModelChoiceField(queryset=ReviewPolicy.objects.none(), label=_('Policy'))
+    decision = forms.ChoiceField(
+        choices=[(value, label) for value, label in DecisionChoices if value != DecisionChoices.PENDING],
+        initial=DecisionChoices.APPROVE, label=_('Decision'),
+    )
+    comment = forms.CharField(
+        widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Comment'),
+        help_text=_('Required unless the decision is Approve.'),
+    )
 
     def __init__(self, model, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['pk'].queryset = model.objects.all()
-        policies = ReviewPolicy.objects.filter(enabled=True, object_type=ContentType.objects.get_for_model(model))
+        policies = ReviewPolicy.objects.filter(
+            enabled=True, bundle_by=BUNDLE_OBJECT, object_type=ContentType.objects.get_for_model(model),
+        )
         self.fields['policy'].queryset = policies
         if not self.is_bound and not self.initial.get('policy') and policies.count() == 1:
             self.initial['policy'] = policies.first().pk
@@ -153,8 +374,7 @@ class BulkReviewForm(ReviewForm):
         for index, item in enumerate(self.policy.checklist if self.policy else ()):
             name = f'check_{self.policy.pk}_{index}'
             self.fields[name] = forms.ChoiceField(
-                choices=CheckResultChoices, label=item,
-                widget=forms.RadioSelect(attrs={'class': 'btn-check'}),
+                choices=CheckResultChoices, label=item, widget=forms.RadioSelect(attrs={'class': 'btn-check'}),
             )
             self.check_names.append(name)
 
@@ -164,44 +384,21 @@ class BulkReviewForm(ReviewForm):
 
     @property
     def check_answers(self):
-        """The answers in checklist order, for record_review()."""
         return [self.cleaned_data[name] for name in self.check_names]
 
     def clean(self):
         data = super().clean()
+        decision = data.get('decision')
+        if decision != DecisionChoices.APPROVE and not (data.get('comment') or '').strip():
+            self.add_error('comment', _('Say what was corrected, found or why it should go.'))
         failed = any(data.get(name) == CheckResultChoices.FAIL for name in self.check_names)
-        if data.get('result') == ResultChoices.CONFIRMED and failed:
-            self.add_error('result', _('A checklist item failed: choose Corrected or Issues found.'))
+        if decision == DecisionChoices.APPROVE and failed:
+            self.add_error('decision', _('A checklist item failed: Approve is not possible.'))
         return data
 
 
-class ReviewFilterForm(NetBoxModelFilterSetForm):
-    model = Review
-    fieldsets = (
-        FieldSet('q', 'filter_id'),
-        FieldSet('policy_id', 'object_type_id', 'result', 'reviewed_by_id', name=_('Review')),
-        FieldSet('reviewed_after', 'reviewed_before', name=_('When')),
-    )
-    policy_id = DynamicModelMultipleChoiceField(
-        queryset=ReviewPolicy.objects.all(), required=False, label=_('Policy'),
-    )
-    object_type_id = ContentTypeMultipleChoiceField(
-        queryset=ContentType.objects.none(), required=False, label=_('Object type'),
-    )
-    result = forms.MultipleChoiceField(choices=ResultChoices, required=False, label=_('Result'))
-    reviewed_by_id = DynamicModelMultipleChoiceField(
-        queryset=User.objects.all(), required=False, label=_('Reviewed by'),
-    )
-    reviewed_after = forms.DateField(required=False, label=_('From'), widget=DatePicker())
-    reviewed_before = forms.DateField(required=False, label=_('Until'), widget=DatePicker())
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields['object_type_id'].queryset = reviewable_types()
-
-
 class StatusFilterForm(forms.Form):
-    """Filters of the Review status report."""
+    """Filters of the Review Status report."""
     policy_id = forms.ModelMultipleChoiceField(queryset=ReviewPolicy.objects.none(), required=False, label=_('Policy'))
     status = forms.MultipleChoiceField(choices=ReviewStatusChoices, required=False, label=_('Status'))
     mine = forms.BooleanField(required=False, label=_('I can review'))
@@ -214,3 +411,146 @@ class StatusFilterForm(forms.Form):
 class AuditPeriodForm(forms.Form):
     after = forms.DateField(required=False, label=_('From'), widget=DatePicker())
     before = forms.DateField(required=False, label=_('Until'), widget=DatePicker())
+    control = forms.CharField(required=False, label=_('Control'),
+                              help_text=_("Part of the policies' control reference, e.g. 5.18."))
+    source = forms.ModelChoiceField(queryset=Source.objects.all(), required=False, label=_('Source'))
+
+
+#
+# Sources
+#
+
+class SourceForm(NetBoxModelForm):
+    comments = CommentField()
+
+    fieldsets = (
+        FieldSet('name', 'kind', 'description', 'enabled', 'sync_interval', 'tags', name=_('Source')),
+    )
+
+    class Meta:
+        model = Source
+        fields = ('name', 'kind', 'description', 'enabled', 'sync_interval', 'comments', 'tags')
+
+
+class SourceFilterForm(NetBoxModelFilterSetForm):
+    model = Source
+    fieldsets = (FieldSet('q', 'filter_id', 'tag', 'kind', 'enabled'),)
+    kind = forms.MultipleChoiceField(choices=SourceKindChoices, required=False, label=_('Kind'))
+    enabled = forms.NullBooleanField(required=False, label=_('Enabled'), widget=YES_NO)
+    tag = TagFilterField(model)
+
+
+class DirectoryGroupForm(NetBoxModelForm):
+    """Only the review settings are edited; the rest comes from the source."""
+    policy = forms.ModelChoiceField(
+        queryset=ReviewPolicy.objects.none(), required=False, label=_('Review policy'),
+        help_text=_('The policy its members are reviewed under. Empty: not reviewed.'),
+    )
+    reviewer = DynamicModelChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
+    reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
+    comments = CommentField()
+
+    fieldsets = (
+        FieldSet('policy', name=_('Review')),
+        FieldSet('reviewer', 'reviewer_group', name=_('Reviewers')),
+        FieldSet('tags', name=_('Tags')),
+    )
+
+    class Meta:
+        model = DirectoryGroup
+        fields = ('policy', 'reviewer', 'reviewer_group', 'comments', 'tags')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['policy'].queryset = membership_policies()
+
+
+def membership_policies():
+    """Policies that review group memberships: the ones a directory group can be put under."""
+    return ReviewPolicy.objects.filter(object_type=ContentType.objects.get_for_model(DirectoryMembership))
+
+
+class DirectoryGroupBulkEditForm(NetBoxModelBulkEditForm):
+    """Put many groups under a policy (or take them out) at once."""
+    model = DirectoryGroup
+    policy = forms.ModelChoiceField(queryset=ReviewPolicy.objects.none(), required=False, label=_('Review policy'))
+    reviewer = DynamicModelChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
+    reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
+
+    fieldsets = (FieldSet('policy', 'reviewer', 'reviewer_group'),)
+    nullable_fields = ('policy', 'reviewer', 'reviewer_group')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['policy'].queryset = membership_policies()
+
+
+class DirectoryGroupFilterForm(NetBoxModelFilterSetForm):
+    model = DirectoryGroup
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'),
+        FieldSet('source_id', 'policy_id', 'under_review', 'in_directory', name=_('Review')),
+        FieldSet('reviewer_id', 'reviewer_group_id', name=_('Reviewers')),
+    )
+    source_id = DynamicModelMultipleChoiceField(queryset=Source.objects.all(), required=False, label=_('Source'))
+    policy_id = DynamicModelMultipleChoiceField(queryset=ReviewPolicy.objects.all(), required=False,
+                                                label=_('Review policy'))
+    under_review = forms.NullBooleanField(required=False, label=_('Under review'), widget=YES_NO)
+    in_directory = forms.NullBooleanField(required=False, label=_('In source'), widget=YES_NO)
+    reviewer_id = DynamicModelMultipleChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
+    reviewer_group_id = DynamicModelMultipleChoiceField(
+        queryset=Group.objects.all(), required=False, label=_('Reviewer group'),
+    )
+    tag = TagFilterField(model)
+
+
+class FindGroupsForm(forms.Form):
+    """The search box of the "Add groups" page."""
+    q = forms.CharField(
+        min_length=2, max_length=100, label=_('Group name'),
+        help_text=_('Part of the group name or description. Searches the whole directory.'),
+    )
+
+
+class AddGroupsForm(forms.Form):
+    """Review settings given to the groups added from a source."""
+    policy = forms.ModelChoiceField(
+        queryset=ReviewPolicy.objects.none(), required=False, label=_('Review policy'),
+        help_text=_('The policy the groups are reviewed under. Empty: added, but not reviewed.'),
+    )
+    reviewer = DynamicModelChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
+    reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['policy'].queryset = membership_policies()
+        if self.fields['policy'].queryset.count() == 1:
+            self.initial.setdefault('policy', self.fields['policy'].queryset.first().pk)
+
+
+class DirectoryAccountFilterForm(NetBoxModelFilterSetForm):
+    model = DirectoryAccount
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'),
+        FieldSet('source_id', 'group_id', 'account_type', 'enabled', name=_('Account')),
+    )
+    source_id = DynamicModelMultipleChoiceField(queryset=Source.objects.all(), required=False, label=_('Source'))
+    group_id = DynamicModelMultipleChoiceField(queryset=DirectoryGroup.objects.all(), required=False,
+                                               label=_('Group'))
+    account_type = forms.MultipleChoiceField(choices=AccountTypeChoices, required=False, label=_('Type'))
+    enabled = forms.NullBooleanField(required=False, label=_('Enabled'), widget=YES_NO)
+    tag = TagFilterField(model)
+
+
+class DirectoryMembershipFilterForm(NetBoxModelFilterSetForm):
+    model = DirectoryMembership
+    fieldsets = (
+        FieldSet('q', 'filter_id', 'tag'),
+        FieldSet('source_id', 'group_id', 'account_type', 'current', name=_('Membership')),
+    )
+    source_id = DynamicModelMultipleChoiceField(queryset=Source.objects.all(), required=False, label=_('Source'))
+    group_id = DynamicModelMultipleChoiceField(queryset=DirectoryGroup.objects.all(), required=False,
+                                               label=_('Group'))
+    account_type = forms.MultipleChoiceField(choices=AccountTypeChoices, required=False, label=_('Type'))
+    current = forms.NullBooleanField(required=False, label=_('Current'), widget=YES_NO)
+    tag = TagFilterField(model)

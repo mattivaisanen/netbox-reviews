@@ -20,7 +20,7 @@
           <td>
             {% if state.last_review %}
               <a href="{{ state.last_review.get_absolute_url }}">{{ state.last_reviewed|isodate }}</a>
-              <div class="small text-secondary">{{ state.last_review.reviewer_name }} · {{ state.last_review.get_result_display }}</div>
+              <div class="small text-secondary">{{ state.last_review.decided_by_name }} · {{ state.last_review.get_decision_display }}</div>
             {% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}
             {% if state.changes and changelog_url %}
               <div class="small"><a href="{{ changelog_url }}">{% blocktrans count counter=state.changes %}Changed {{ counter }} time since{% plural %}Changed {{ counter }} times since{% endblocktrans %}</a></div>
@@ -29,7 +29,11 @@
           <td>{{ state.due|isodate }}</td>
           <td>{% include 'netbox_reviews/inc/status_badge.html' with item=state %}</td>
           <td class="text-end">
-            {% if state.can_review %}
+            {% if state.open_item %}
+              <a href="{{ state.open_item.get_absolute_url }}" class="btn btn-sm btn-outline-primary" title="{{ state.open_item.review }}">
+                <i class="mdi mdi-clipboard-text-outline"></i> {% if state.open_item.is_pending %}{% trans "Review now" %}{% else %}{{ state.open_item.get_decision_display }}{% endif %}
+              </a>
+            {% elif state.can_review %}
               <a href="{{ state.record_url }}&return_url={{ request.path|urlencode }}" class="btn btn-sm btn-primary">
                 <i class="mdi mdi-check"></i> {% trans "Mark reviewed" %}
               </a>

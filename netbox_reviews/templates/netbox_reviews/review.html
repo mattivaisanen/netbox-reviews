@@ -3,47 +3,77 @@
 {% load plugins %}
 {% load i18n %}
 
+{% block extra_controls %}{% include 'netbox_reviews/inc/review_controls.html' %}{% endblock %}
+
 {% block content %}
+{% if object.is_open and new_count %}
+  <div class="alert alert-info d-flex justify-content-between align-items-center">
+    <span>{% blocktrans count counter=new_count %}{{ counter }} object matched since this review opened.{% plural %}{{ counter }} objects matched since this review opened.{% endblocktrans %}</span>
+    {% if can_decide %}
+      <form method="post" action="{% url 'plugins:netbox_reviews:review_add_objects' pk=object.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-primary"><i class="mdi mdi-plus" aria-hidden="true"></i> {% trans "Add them" %}</button>
+      </form>
+    {% endif %}
+  </div>
+{% endif %}
 <div class="row mb-3">
   <div class="col col-md-6">
     <div class="card">
       <h2 class="card-header">{% trans "Review" %}</h2>
       <table class="table table-hover attr-table">
-        <tr>
-          <th scope="row">{% trans "Object" %}</th>
-          <td>{% if object.object %}{{ object.object|linkify }}{% else %}{{ object.object_repr }} <span class="text-secondary">({% trans "deleted" %})</span>{% endif %}</td>
-        </tr>
-        <tr><th scope="row">{% trans "Object type" %}</th><td>{{ object.object_type.name|bettertitle }}</td></tr>
         <tr><th scope="row">{% trans "Policy" %}</th><td>{{ object.policy|linkify }}</td></tr>
         <tr><th scope="row">{% trans "Control reference" %}</th><td>{{ object.policy.control_reference|placeholder }}</td></tr>
-        <tr><th scope="row">{% trans "Result" %}</th><td>{% badge object.get_result_display bg_color=object.get_result_color %}</td></tr>
-        <tr><th scope="row">{% trans "Reviewed by" %}</th><td>{{ object.reviewer_name|placeholder }}</td></tr>
-        <tr><th scope="row">{% trans "Reviewed at" %}</th><td>{{ object.reviewed_at|isodatetime }}</td></tr>
+        <tr><th scope="row">{% trans "Bundle" %}</th><td>{% if object.bundle %}{{ object.bundle|linkify }}{% else %}{{ object.bundle_repr|placeholder }}{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Status" %}</th><td>{% badge object.get_status_display bg_color=object.get_status_color %}{% if object.is_overdue %} <span class="badge text-bg-red">{% trans "Overdue" %}</span>{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Reviewers" %}</th><td>{{ reviewers }}</td></tr>
+        <tr><th scope="row">{% trans "Data as of" %}</th><td>{{ object.data_as_of|isodatetime }}</td></tr>
+        {% if object.imported_from %}<tr><th scope="row">{% trans "Imported from" %}</th><td><code>{{ object.imported_from }}</code></td></tr>{% endif %}
       </table>
     </div>
-    {% if object.checks %}
+    <div class="card">
+      <h2 class="card-header">{% trans "Timeline" %}</h2>
+      <table class="table table-hover">
+        <thead><tr><th>{% trans "Step" %}</th><th>{% trans "Date" %}</th><th>{% trans "By" %}</th></tr></thead>
+        {% for step, when, by in timeline %}
+          <tr><td>{{ step }}</td><td>{{ when }}</td><td>{{ by|placeholder }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% if object.closing_comment %}
       <div class="card">
-        <h2 class="card-header">{% trans "Checklist" %}</h2>
-        <table class="table table-hover">
-          {% for check, answer, color in object.get_checks_display %}
-            <tr><td>{{ check }}</td><td class="text-end">{% badge answer bg_color=color %}</td></tr>
-          {% endfor %}
-        </table>
+        <h2 class="card-header">{% trans "Closing comment" %}</h2>
+        <div class="card-body">{{ object.closing_comment|linebreaksbr }}</div>
       </div>
     {% endif %}
-    <div class="card">
-      <h2 class="card-header">{% trans "Comment" %}</h2>
-      <div class="card-body">{{ object.comment|placeholder|linebreaksbr }}</div>
-    </div>
     {% plugin_left_page object %}
   </div>
   <div class="col col-md-6">
-    <div class="card">
-      <h2 class="card-header">{% trans "Object data at review time" %}</h2>
-      <div class="card-body">
-        {% if object.snapshot %}<pre class="change-data">{{ object.snapshot|json }}</pre>{% else %}<span class="text-secondary">{% trans "None" %}</span>{% endif %}
+    {% include 'netbox_reviews/inc/review_progress.html' %}
+    {% if object.is_open and next_item and can_decide %}
+      <div class="card">
+        <div class="card-body d-flex justify-content-between align-items-center">
+          <span>{% blocktrans with name=next_item.object_repr %}Next: {{ name }}{% endblocktrans %}</span>
+          <a href="{{ next_item.get_absolute_url }}" class="btn btn-primary"><i class="mdi mdi-play" aria-hidden="true"></i> {% trans "Continue" %}</a>
+        </div>
       </div>
+    {% endif %}
+    <div class="card">
+      <h2 class="card-header">{% trans "Checklist" %}</h2>
+      {% if object.checklist %}
+        <ol class="list-group list-group-flush list-group-numbered">
+          {% for item in object.checklist %}<li class="list-group-item">{{ item }}</li>{% endfor %}
+        </ol>
+      {% else %}
+        <div class="card-body text-secondary">{% trans "None" %}</div>
+      {% endif %}
     </div>
+    {% if object.instructions %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Instructions" %}</h2>
+        <div class="card-body">{{ object.instructions|markdown }}</div>
+      </div>
+    {% endif %}
     {% plugin_right_page object %}
   </div>
 </div>

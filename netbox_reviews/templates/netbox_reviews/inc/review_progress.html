@@ -1,0 +1,22 @@
+{% load i18n %}
+{# Progress of a review: a bar and the counts per decision. #}
+<div class="card">
+  <h2 class="card-header">{% trans "Progress" %}</h2>
+  <div class="card-body pb-0">
+    <div class="progress mb-2" style="height: 10px;" role="progressbar" aria-valuenow="{{ counts.percent }}" aria-valuemin="0" aria-valuemax="100">
+      <div class="progress-bar bg-green" style="width: {{ counts.percent }}%"></div>
+    </div>
+    <div class="small text-secondary mb-2">
+      {% blocktrans with done=counts.done total=counts.total %}{{ done }} of {{ total }} objects done{% endblocktrans %}
+    </div>
+  </div>
+  <table class="table table-hover attr-table">
+    <tr><th scope="row"><span class="badge text-bg-gray">{% trans "Pending" %}</span></th><td><a href="{% url 'plugins:netbox_reviews:review_objects' pk=object.pk %}?show=pending">{{ counts.pending }}</a></td></tr>
+    <tr><th scope="row"><span class="badge text-bg-green">{% trans "Approve" %}</span></th><td>{{ counts.approve }}</td></tr>
+    <tr><th scope="row"><span class="badge text-bg-blue">{% trans "Corrected" %}</span></th><td>{{ counts.corrected }}</td></tr>
+    <tr><th scope="row"><span class="badge text-bg-orange">{% trans "Issue found" %}</span></th><td>{{ counts.issue }}</td></tr>
+    <tr><th scope="row"><span class="badge text-bg-red">{% trans "Remove" %}</span></th><td>{{ counts.remove }}</td></tr>
+    {% if counts.deleted %}<tr><th scope="row">{% trans "Deleted before decision" %}</th><td>{{ counts.deleted }}</td></tr>{% endif %}
+    <tr><th scope="row">{% trans "Follow-ups open" %}</th><td><a href="{% url 'plugins:netbox_reviews:review_objects' pk=object.pk %}?show=follow_up">{{ counts.follow_up_open }}</a></td></tr>
+  </table>
+</div>

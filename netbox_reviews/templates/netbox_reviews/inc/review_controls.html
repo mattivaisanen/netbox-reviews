@@ -1,0 +1,22 @@
+{% load i18n %}
+{# Buttons above every tab of an open review. #}
+{% if object.is_open %}
+  {% if can_decide and counts.pending %}
+    <a href="{% url 'plugins:netbox_reviews:review_continue' pk=object.pk %}" class="btn btn-primary">
+      <i class="mdi mdi-play" aria-hidden="true"></i> {% trans "Continue" %}
+    </a>
+  {% endif %}
+  {% if can_decide %}
+    <a href="{% url 'plugins:netbox_reviews:review_complete' pk=object.pk %}" class="btn btn-green{% if counts.pending %} disabled{% endif %}">
+      <i class="mdi mdi-check-all" aria-hidden="true"></i> {% trans "Complete" %}
+    </a>
+  {% endif %}
+  {% if can_manage %}
+    <a href="{% url 'plugins:netbox_reviews:review_edit' pk=object.pk %}" class="btn btn-yellow">
+      <i class="mdi mdi-pencil" aria-hidden="true"></i> {% trans "Edit" %}
+    </a>
+    <a href="{% url 'plugins:netbox_reviews:review_cancel' pk=object.pk %}" class="btn btn-outline-secondary">
+      <i class="mdi mdi-cancel" aria-hidden="true"></i> {% trans "Cancel review" %}
+    </a>
+  {% endif %}
+{% endif %}

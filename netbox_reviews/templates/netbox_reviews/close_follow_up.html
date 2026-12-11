@@ -1,0 +1,5 @@
+{% extends 'netbox_reviews/form_page.html' %}
+{% load i18n %}
+{% block title %}{% blocktrans with name=object %}Close follow-up: {{ name }}{% endblocktrans %}{% endblock %}
+{% block intro %}<p>{% blocktrans with decision=object.get_decision_display comment=object.comment %}Decision: {{ decision }}. {{ comment }}{% endblocktrans %}</p>{% endblock %}
+{% block submit %}{% trans "Close follow-up" %}{% endblock %}

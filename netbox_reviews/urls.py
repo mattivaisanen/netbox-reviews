@@ -3,17 +3,29 @@ from django.urls import include, path
 from utilities.urls import get_model_urls
 
 from . import views  # noqa: F401 (registers the model views)
-from .views import AuditSummaryView, RecordReviewView, StatusReportView
+from .views.reports import AuditSummaryView, MyReviewsView, StatusReportView
+from .views.reviews import MarkReviewedView
+
+
+def model_urls(prefix, model):
+    """The list and detail URLs registered for one model."""
+    return [
+        path(f'{prefix}/', include(get_model_urls('netbox_reviews', model, detail=False))),
+        path(f'{prefix}/<int:pk>/', include(get_model_urls('netbox_reviews', model))),
+    ]
+
 
 urlpatterns = [
-    path('policies/', include(get_model_urls('netbox_reviews', 'reviewpolicy', detail=False))),
-    path('policies/<int:pk>/', include(get_model_urls('netbox_reviews', 'reviewpolicy'))),
+    *model_urls('policies', 'reviewpolicy'),
+    *model_urls('reviews', 'review'),
+    *model_urls('decisions', 'reviewitem'),
+    *model_urls('sources', 'source'),
+    *model_urls('groups', 'directorygroup'),
+    *model_urls('accounts', 'directoryaccount'),
+    *model_urls('memberships', 'directorymembership'),
 
-    path('history/', include(get_model_urls('netbox_reviews', 'review', detail=False))),
-    path('history/<int:pk>/', include(get_model_urls('netbox_reviews', 'review'))),
-    path('record/', RecordReviewView.as_view(), name='record_review'),
-
+    path('mark-reviewed/', MarkReviewedView.as_view(), name='record_review'),
     path('status/', StatusReportView.as_view(), name='status_report'),
-    path('mine/', StatusReportView.as_view(mine_view=True), name='my_reviews'),
+    path('mine/', MyReviewsView.as_view(), name='my_reviews'),
     path('audit/', AuditSummaryView.as_view(), name='audit_summary'),
 ]
