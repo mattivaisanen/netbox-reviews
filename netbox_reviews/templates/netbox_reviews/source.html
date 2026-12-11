@@ -1,0 +1,56 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load plugins %}
+{% load i18n %}
+
+{% block extra_controls %}
+  {% if perms.netbox_reviews.add_directorygroup and not problems %}
+    <a href="{% url 'plugins:netbox_reviews:source_add_groups' pk=object.pk %}" class="btn btn-primary">
+      <i class="mdi mdi-account-multiple-plus" aria-hidden="true"></i> {% trans "Add groups" %}
+    </a>
+  {% endif %}
+  {% if perms.netbox_reviews.sync_source and not problems %}
+    <form action="{% url 'plugins:netbox_reviews:source_sync' pk=object.pk %}" method="post" class="d-inline">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-primary"><i class="mdi mdi-sync" aria-hidden="true"></i> {% trans "Sync now" %}</button>
+    </form>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% for problem in problems %}<div class="alert alert-danger">{{ problem }}</div>{% endfor %}
+{% for warning in warnings %}<div class="alert alert-warning">{{ warning }}</div>{% endfor %}
+<div class="row mb-3">
+  <div class="col col-md-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Source" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "Name" %}</th><td>{{ object.name }}</td></tr>
+        <tr><th scope="row">{% trans "Kind" %}</th><td>{{ object.get_kind_display }}</td></tr>
+        <tr><th scope="row">{% trans "Description" %}</th><td>{{ object.description|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Enabled" %}</th><td>{% checkmark object.enabled %}</td></tr>
+        <tr><th scope="row">{% trans "Sync interval" %}</th><td>{% if object.sync_interval %}{% blocktrans with minutes=object.sync_interval %}{{ minutes }} minutes{% endblocktrans %}{% else %}{% trans "By hand only" %}{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Last sync" %}</th><td>{{ object.last_sync|isodatetime|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Last error" %}</th><td>{% if object.last_error %}<span class="text-danger">{{ object.last_error|linebreaksbr }}</span>{% else %}{{ ''|placeholder }}{% endif %}</td></tr>
+      </table>
+    </div>
+    {% include 'inc/panels/tags.html' %}
+    {% plugin_left_page object %}
+  </div>
+  <div class="col col-md-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Data read" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr><th scope="row">{% trans "Groups" %}</th><td><a href="{% url 'plugins:netbox_reviews:directorygroup_list' %}?source_id={{ object.pk }}">{{ group_count }}</a></td></tr>
+        <tr><th scope="row">{% trans "Groups under review" %}</th><td><a href="{% url 'plugins:netbox_reviews:directorygroup_list' %}?source_id={{ object.pk }}&under_review=true">{{ reviewed_count }}</a></td></tr>
+        <tr><th scope="row">{% trans "Accounts" %}</th><td><a href="{% url 'plugins:netbox_reviews:directoryaccount_list' %}?source_id={{ object.pk }}">{{ account_count }}</a></td></tr>
+        <tr><th scope="row">{% trans "Current memberships" %}</th><td><a href="{% url 'plugins:netbox_reviews:directorymembership_list' %}?source_id={{ object.pk }}&current=true">{{ membership_count }}</a></td></tr>
+      </table>
+    </div>
+    {% include 'inc/panels/comments.html' %}
+    {% include 'inc/panels/custom_fields.html' %}
+    {% plugin_right_page object %}
+  </div>
+</div>
+{% plugin_full_width_page object %}
+{% endblock %}
