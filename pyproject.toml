@@ -16,15 +16,16 @@ requires-python = ">=3.10"
 # netbox_reviews/__init__.py).
 dependencies = []
 
+classifiers = [
+    "Framework :: Django",
+    "Programming Language :: Python :: 3",
+]
+
 [project.optional-dependencies]
 # Active Directory sources. python-ldap is the library NetBox's own LDAP login uses.
 ad = ["python-ldap>=3.4"]
 # Excel downloads of reports.
 excel = ["openpyxl>=3.1"]
-classifiers = [
-    "Framework :: Django",
-    "Programming Language :: Python :: 3",
-]
 
 [project.urls]
 Homepage = "https://github.com/mattivaisanen/netbox-reviews"
