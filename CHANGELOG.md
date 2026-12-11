@@ -1,6 +1,49 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (unreleased)
+
+Reviews now cover a set of objects at once, and AD Group Review
+(`netbox-group-review`) is part of this plugin.
+
+New:
+
+- Reviews as a round over a bundle of objects: one review per owner by
+  default, or per any relation, per policy or per object. Reviews open on
+  schedule (or by hand), with a fixed list of objects.
+- Guided reviewing: **Continue** and **Submit and next** through the
+  objects, a checklist per object, and bulk approve for objects with no
+  failed check (when the policy allows it).
+- Decisions *Approve*, *Corrected*, *Issue found* and *Remove*; the last
+  two open a follow-up, closed by hand or automatically.
+- Review tabs: Objects, Audit trail and Report. A printable report with a
+  summary, timeline, outcome, audit trail, signature lines and a SHA-256
+  checksum; CSV and Excel downloads.
+- Audit summary: Excel export and an audit pack (ZIP with every report).
+- Sources: Active Directory groups and their members, synced on a
+  schedule; group membership access reviews.
+- Policy settings: reminder days, escalation group, follow-up days,
+  retired statuses, block self-review, bulk approve.
+- Event types Review opened, Review completed, Follow-up open and Source
+  sync failed.
+- `import_group_review` command; the same copy runs during `migrate`.
+- Optional extras `ad` (python-ldap) and `excel` (openpyxl).
+
+Changed:
+
+- Existing reviews become completed one-object reviews, and existing
+  policies keep reviewing one object at a time. Results *Confirmed* and
+  *Issues found* are now *Approve* and *Issue found*.
+- Permission to decide is now `change` on review objects; existing
+  permissions are carried over.
+- REST API: `reviews` are now review rounds; single decisions are under
+  `review-objects`, which still accepts the old fields on `POST`.
+- `netbox_reviews.public` API version 3: `open_review_id` and
+  `open_review_for()`.
+
+Upgrading: run `migrate`. Users of AD Group Review follow
+[docs/upgrade-from-group-review.md](docs/upgrade-from-group-review.md).
+
+### Earlier changes in 0.2.0
 
 New:
 

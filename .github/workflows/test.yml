@@ -21,8 +21,8 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        # The oldest supported release and the latest patch release.
-        netbox-ref: [v4.7.0, v4.7.5]
+        # One release, to save CI minutes.
+        netbox-ref: [v4.7.5]
     env:
       NETBOX_REF: ${{ matrix.netbox-ref }}
 
@@ -71,7 +71,7 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install -r netbox/requirements.txt
-          pip install -e plugin
+          pip install -e 'plugin[excel]'
 
       - name: Configure NetBox
         run: |

@@ -22,17 +22,26 @@ Django's apps only when you call a function.
 
 | Name | What it does |
 |---|---|
-| `API_VERSION` | `2`. |
-| `review_status(obj)` | A list of `ReviewStatus` (`policy_id`, `policy_name`, `last_reviewed`, `reviewed_by`, `due`, `status`, `overdue`), one per enabled policy that covers `obj`. |
+| `API_VERSION` | `3`. |
+| `review_status(obj)` | A list of `ReviewStatus` (`policy_id`, `policy_name`, `last_reviewed`, `reviewed_by`, `due`, `status`, `overdue`, `open_review_id`), one per enabled policy that covers `obj`. |
+| `open_review_for(obj)` | `(review name, URL)` for each open review that holds `obj`. |
 | `STATUS_OK`, `STATUS_DUE_SOON`, `STATUS_OVERDUE`, `STATUS_NEVER` | Values of `ReviewStatus.status`. |
 
-Version 2 removed findings and exceptions (`register_finding`,
-`active_exception_for`, `exception_add_url`, `EXCEPTION_*`). Check
-`API_VERSION` before calling anything.
+Version 3 added `open_review_id` and `open_review_for()`; `last_reviewed`
+is now when the last completed review holding the object was completed. Version 2
+removed findings and exceptions. Check `API_VERSION` before calling
+anything.
 
 ## Example
 
 ```python
-if reviews is not None and reviews.API_VERSION == 2:
+if reviews is not None and reviews.API_VERSION >= 3:
     overdue = any(state.overdue for state in reviews.review_status(device))
 ```
+
+## REST API
+
+Under `/api/plugins/reviews/`: `policies`, `reviews` (actions `complete`
+and `cancel`), `review-objects` (action `decide`; a `POST` records a
+one-object review for per-object policies), `sources` (action `sync`),
+`groups`, `accounts`, `memberships` and `status`.

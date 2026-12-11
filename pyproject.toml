@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netbox-reviews"
-version = "0.1.0"
-description = "Scheduled reviews of NetBox data, with review history and audit reports."
+version = "0.2.0"
+description = "Scheduled reviews of NetBox data and directory group access, with audit-ready reports."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -15,6 +15,12 @@ requires-python = ">=3.10"
 # here. The supported NetBox versions are checked at startup (min_version in
 # netbox_reviews/__init__.py).
 dependencies = []
+
+[project.optional-dependencies]
+# Active Directory sources. python-ldap is the library NetBox's own LDAP login uses.
+ad = ["python-ldap>=3.4"]
+# Excel downloads of reports.
+excel = ["openpyxl>=3.1"]
 classifiers = [
     "Framework :: Django",
     "Programming Language :: Python :: 3",
