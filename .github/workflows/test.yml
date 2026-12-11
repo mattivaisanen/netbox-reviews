@@ -71,7 +71,9 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install -r netbox/requirements.txt
-          pip install -e 'plugin[excel]'
+          # Build requirements of python-ldap (the ad extra).
+          sudo apt-get update -q && sudo apt-get install -yq libldap2-dev libsasl2-dev
+          pip install -e 'plugin[ad,excel]'
 
       - name: Configure NetBox
         run: |
