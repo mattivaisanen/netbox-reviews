@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from users.models import Group, Owner
 
-from ..choices import ResultChoices, ReviewStatusChoices
+from ..choices import DecisionChoices, ReviewStatusChoices
 from ..models import Review
 from ..recording import record_review
 from ..status import annotate, can_review, states_for
@@ -30,7 +30,7 @@ class StatusTests(TestCase):
 
     def test_review_sets_next_due(self):
         policy = make_policy(interval_days=90)
-        record_review(policy, self.site, self.user, ResultChoices.CONFIRMED)
+        record_review(policy, self.site, self.user, DecisionChoices.APPROVE)
         row = annotate(policy).get(pk=self.site.pk)
         self.assertEqual(row.review_status, ReviewStatusChoices.OK)
         self.assertEqual(row.review_due, timezone.localdate() + timedelta(days=90))
@@ -38,10 +38,10 @@ class StatusTests(TestCase):
 
     def test_due_soon_and_overdue_after_old_review(self):
         policy = make_policy(interval_days=30)
-        review = record_review(policy, self.site, self.user, ResultChoices.CONFIRMED)
-        Review.objects.filter(pk=review.pk).update(reviewed_at=timezone.now() - timedelta(days=20))
+        item = record_review(policy, self.site, self.user, DecisionChoices.APPROVE)
+        Review.objects.filter(pk=item.review_id).update(completed_at=timezone.now() - timedelta(days=20))
         self.assertEqual(status_of(policy, self.site), ReviewStatusChoices.DUE_SOON)
-        Review.objects.filter(pk=review.pk).update(reviewed_at=timezone.now() - timedelta(days=40))
+        Review.objects.filter(pk=item.review_id).update(completed_at=timezone.now() - timedelta(days=40))
         self.assertEqual(status_of(policy, self.site), ReviewStatusChoices.OVERDUE)
 
     def test_filter_limits_objects(self):
@@ -60,7 +60,7 @@ class StatusTests(TestCase):
 
     def test_review_writes_journal_entry(self):
         policy = make_policy()
-        record_review(policy, self.site, self.user, ResultChoices.ISSUES, 'Wrong address')
+        record_review(policy, self.site, self.user, DecisionChoices.ISSUE, 'Wrong address')
         entry = self.site.journal_entries.get()
         self.assertEqual(entry.kind, 'warning')
         self.assertIn('Wrong address', entry.comments)
@@ -69,18 +69,18 @@ class StatusTests(TestCase):
         from django.core.exceptions import ValidationError
 
         with self.assertRaises(ValidationError):
-            record_review(make_policy(), self.site, self.user, ResultChoices.CORRECTED, '')
+            record_review(make_policy(), self.site, self.user, DecisionChoices.CORRECTED, '')
 
     def test_checklist_is_answered_and_kept(self):
         from django.core.exceptions import ValidationError
 
         policy = make_policy(checklist=['Address correct', 'Contact current'])
-        # Every checklist item needs an answer, and a failed one rules out Confirmed.
+        # Every checklist item needs an answer, and a failed one rules out Approve.
         with self.assertRaises(ValidationError):
-            record_review(policy, self.site, self.user, ResultChoices.CONFIRMED, checks=['pass'])
+            record_review(policy, self.site, self.user, DecisionChoices.APPROVE, checks=['pass'])
         with self.assertRaises(ValidationError):
-            record_review(policy, self.site, self.user, ResultChoices.CONFIRMED, checks=['pass', 'fail'])
-        review = record_review(policy, self.site, self.user, ResultChoices.ISSUES, 'Old contact', ['pass', 'fail'])
+            record_review(policy, self.site, self.user, DecisionChoices.APPROVE, checks=['pass', 'fail'])
+        review = record_review(policy, self.site, self.user, DecisionChoices.ISSUE, 'Old contact', ['pass', 'fail'])
         # Editing the policy later leaves the review's copy alone.
         policy.checklist = ['Something else']
         policy.save()

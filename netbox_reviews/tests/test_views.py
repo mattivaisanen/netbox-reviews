@@ -5,7 +5,8 @@ from django.urls import reverse
 from dcim.models import Site
 from users.models import User
 
-from ..models import Review
+from .. import reports
+from ..models import ReviewItem
 from .utils import make_policy, make_site
 
 
@@ -50,17 +51,18 @@ class PageTests(TestCase):
         self.assertContains(response, 'Address correct')
         response = self.client.post(url, {
             'object_type': self.site_type.pk, 'pk': [self.site.pk, other.pk], 'policy': self.policy.pk,
-            'result': 'confirmed', 'comment': '',
+            'decision': 'approve', 'comment': '',
         })
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(Review.objects.filter(policy=self.policy).count(), 2)
+        self.assertEqual(ReviewItem.objects.filter(policy=self.policy).count(), 2)
 
     def test_policy_checklist_rows(self):
         """The policy form saves the checklist rows in their listed order,
         drops empty ones, and with every row removed clears the checklist."""
         url = reverse('plugins:netbox_reviews:reviewpolicy_edit', args=[self.policy.pk])
         data = {
-            'name': self.policy.name, 'object_type': self.site_type.pk, 'interval_days': 90, 'due_soon_days': 14,
+            'name': self.policy.name, 'object_type': self.site_type.pk, 'bundle_by': 'object', 'interval_days': 90,
+            'review_days': 30, 'due_soon_days': 14, 'follow_up_days': 30, 'reminder_days': '14, 7',
             'first_review_due': self.policy.first_review_due.isoformat(), 'enabled': 'on',
             'checklist': ['Second', ' ', 'First '],
         }
@@ -79,14 +81,14 @@ class PageTests(TestCase):
         url = reverse('plugins:netbox_reviews:record_review')
         data = {
             'object_type': self.site_type.pk, 'pk': [self.site.pk], 'policy': self.policy.pk,
-            'result': 'confirmed', 'comment': '',
+            'decision': 'approve', 'comment': '',
         }
         self.assertContains(self.client.get(url, data), 'Address correct')
         # Unanswered checklist items keep the form open.
         self.assertEqual(self.client.post(url, data).status_code, 200)
         response = self.client.post(url, {**data, f'check_{self.policy.pk}_0': 'pass'})
         self.assertEqual(response.status_code, 302)
-        review = Review.objects.get(policy=self.policy)
+        review = ReviewItem.objects.get(policy=self.policy)
         self.assertEqual(review.checks, [{'check': 'Address correct', 'result': 'pass'}])
         self.assertContains(self.client.get(review.get_absolute_url()), 'Address correct')
 
@@ -96,7 +98,7 @@ class PageTests(TestCase):
 
         token = Token.objects.create(user=self.user)
         response = self.client.post(
-            '/api/plugins/reviews/reviews/', {'policy': self.policy.pk, 'object_id': self.site.pk},
+            '/api/plugins/reviews/review-objects/', {'policy': self.policy.pk, 'object_id': self.site.pk},
             content_type='application/json',
             HTTP_AUTHORIZATION=f'Bearer {TOKEN_PREFIX}{token.key}.{token.token}',
         )
@@ -105,3 +107,77 @@ class PageTests(TestCase):
             f'/api/plugins/reviews/status/?object_type=dcim.site&object_id={self.site.pk}',
         )
         self.assertEqual(response.json()[0]['status'], 'ok')
+
+
+class ReviewFlowTests(TestCase):
+    """A bundled review from start to report, and the source pages."""
+
+    def setUp(self):
+        from ..bundles import open_review
+
+        self.user = User.objects.create_user(username='admin', password='pw', is_superuser=True)
+        self.client.force_login(self.user)
+        self.a = make_site('Site A')
+        self.b = make_site('Site B')
+        self.c = make_site('Site C')
+        self.policy = make_policy(bundle_by='', checklist=['Address correct'], allow_bulk_approve=True)
+        self.review = open_review(self.policy, '')
+
+    def url(self, name, obj=None):
+        return reverse(f'plugins:netbox_reviews:{name}', args=[(obj or self.review).pk])
+
+    def test_submit_next_bulk_approve_complete_and_report(self):
+        for name in ('review', 'review_objects', 'review_audit_trail', 'review_report_tab', 'review_edit',
+                     'review_complete', 'review_cancel'):
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(self.url(name)).status_code, 200)
+
+        # "Continue" opens the first pending object; "Submit and next" goes on to the next one.
+        first = self.client.get(self.url('review_continue'))
+        self.assertEqual(first.status_code, 302)
+        item = self.review.items.get(object_id=self.a.pk)
+        self.assertContains(self.client.get(item.get_absolute_url()), 'Address correct')
+        response = self.client.post(item.get_absolute_url(), {
+            'decision': 'issue', 'comment': 'Wrong street', 'check_0': 'fail', 'version': item.version,
+        })
+        self.assertTrue(response.url.startswith(self.url('review_continue')))
+
+        # Bulk approve skips the object with a failed check.
+        pks = list(self.review.items.values_list('pk', flat=True))
+        self.client.post(self.url('review_bulk_approve'), {'pk': pks})
+        self.assertEqual(self.review.items.filter(decision='approve').count(), 2)
+        item.refresh_from_db()
+        self.assertEqual(item.decision, 'issue')
+
+        response = self.client.post(self.url('review_complete'), {'comment': 'Done'})
+        self.assertEqual(response.status_code, 302)
+        self.review.refresh_from_db()
+        self.assertIsNotNone(self.review.completed_at)
+
+        report = self.client.get(self.url('review_report'))
+        self.assertContains(report, 'SHA-256')
+        self.assertContains(report, 'Wrong street')
+        csv = self.client.get(self.url('review_report') + '?format=csv')
+        self.assertEqual(csv.status_code, 200)
+        self.assertIn(b'Site B', csv.content)
+        if reports.excel_available():
+            xlsx = self.client.get(self.url('review_report') + '?format=xlsx')
+            self.assertEqual(xlsx['Content-Type'], reports.XLSX_TYPE)
+        pack = self.client.get(reverse('plugins:netbox_reviews:audit_summary') + '?export=pack')
+        self.assertEqual(pack['Content-Type'], 'application/zip')
+
+    def test_source_pages(self):
+        from ..models import Source
+
+        source = Source.objects.create(name='Directory', kind='ad')
+        for url in (
+            reverse('plugins:netbox_reviews:source_list'),
+            source.get_absolute_url(),
+            reverse('plugins:netbox_reviews:source_add'),
+            reverse('plugins:netbox_reviews:directorygroup_list'),
+            reverse('plugins:netbox_reviews:directoryaccount_list'),
+            reverse('plugins:netbox_reviews:directorymembership_list'),
+            reverse('plugins:netbox_reviews:reviewitem_list'),
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)

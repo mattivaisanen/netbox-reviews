@@ -3,7 +3,7 @@ from django.test import TestCase
 from extras.models import Notification
 from users.models import Group
 
-from ..jobs import review_notices
+from ..notices import object_notices as review_notices
 from .utils import make_policy, make_site, make_user
 
 

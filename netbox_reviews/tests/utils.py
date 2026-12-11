@@ -23,7 +23,8 @@ def make_policy(name='Site review', filter='', interval_days=90, first_due_in_da
     return policy
 
 
-def make_user(username='reviewer', actions=('view', 'add'), models=('netbox_reviews.review',)):
+def make_user(username='reviewer', actions=('view', 'add', 'change'),
+              models=('netbox_reviews.review', 'netbox_reviews.reviewitem')):
     """A user with object permissions on the given models (and view on
     policies and sites)."""
     user = User.objects.create_user(username=username, password='pw')
