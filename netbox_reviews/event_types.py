@@ -12,14 +12,27 @@ from django.utils.translation import gettext_lazy as _
 from netbox.events import EventType
 from netbox.registry import registry
 
-#: A review turns "due soon" (sent once per object, policy and due date).
+#: A review opened (sent once per review).
+REVIEW_OPENED = 'netbox_reviews.review_opened'
+#: A review is due soon: on each reminder day of an open review, and once
+#: per object, policy and due date under one-object-per-review policies.
 REVIEW_DUE = 'netbox_reviews.review_due'
-#: A review is overdue (sent once per object, policy and due date).
+#: A review is overdue (once per review, or per object and due date).
 REVIEW_OVERDUE = 'netbox_reviews.review_overdue'
+#: A review was completed.
+REVIEW_COMPLETED = 'netbox_reviews.review_completed'
+#: A Remove or Issue found decision is still open long after its review.
+FOLLOW_UP_OPEN = 'netbox_reviews.follow_up_open'
+#: Reading a source (e.g. Active Directory) failed.
+SOURCE_SYNC_FAILED = 'netbox_reviews.source_sync_failed'
 
 EVENT_TYPES = (
+    (REVIEW_OPENED, _('Review opened'), 'info'),
     (REVIEW_DUE, _('Review due soon'), 'info'),
     (REVIEW_OVERDUE, _('Review overdue'), 'warning'),
+    (REVIEW_COMPLETED, _('Review completed'), 'success'),
+    (FOLLOW_UP_OPEN, _('Review follow-up open'), 'warning'),
+    (SOURCE_SYNC_FAILED, _('Source sync failed'), 'danger'),
 )
 
 

@@ -1,86 +1,105 @@
 """
-The daily job: tells people about reviews that turn due soon or overdue.
-Runs in NetBox's background worker.
+The daily job, run in NetBox's background worker:
 
-Each notice goes out once (SentNotice), as a NetBox notification (the bell,
-if the `notifications` setting is on) and as a NetBox event, so Event
-Rules can send e-mail or call webhooks. Who is told: the policy's reviewer
-group and the object's owner.
+1. opens the reviews the policies' schedules call for;
+2. checks the objects of open reviews: deleted, or no longer covered;
+3. closes Remove follow-ups that are done: the object was deleted, its
+   status became one the policy lists as retired, or (for a directory
+   membership) a sync found the member gone;
+4. sends the notices (see notices.py).
+
+Source syncs run on each source's own interval (see sources/jobs.py).
 """
 import logging
 from datetime import timedelta
 
-from django.contrib.contenttypes.models import ContentType
-from django.db import IntegrityError, transaction
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
-from core.models import ObjectType
-from extras.events import EventContext, flush_events
-from extras.models import Notification
 from netbox.jobs import JobRunner, system_job
-from netbox.plugins.utils import get_plugin_config
 
-from .event_types import REVIEW_DUE, REVIEW_OVERDUE
-from .models import ReviewPolicy, SentNotice
-from .status import annotate, reviewers
+from . import notices
+from .bundles import open_due_reviews
+from .choices import DecisionChoices, FollowUpChoices, RoundStatusChoices, ScopeChoices
+from .filters import covered_objects
+from .models import ReviewItem, ReviewPolicy, SentNotice
+from .recording import close_follow_up, mark_scope
 
 logger = logging.getLogger('netbox_reviews.jobs')
-
-APP = 'netbox_reviews'
 
 # Sent notices older than this are forgotten (their due dates are long past).
 KEEP_SENT = timedelta(days=400)
 
 
-def _once(key):
-    """True the first time a key is seen, False after."""
-    try:
-        with transaction.atomic():
-            SentNotice.objects.create(key=key[:200])
-        return True
-    except IntegrityError:
-        return False
-
-
-def _notify(obj, event_type, users, data):
-    """Bell notifications for `users` and NetBox Event Rules for `obj`."""
-    content_type = ContentType.objects.get_for_model(obj)
-    if get_plugin_config(APP, 'notifications'):
-        for user in users:
-            Notification.objects.filter(object_type=content_type, object_id=obj.pk, user=user,
-                                        event_type=event_type).delete()
-            Notification.objects.create(user=user, object_type=content_type, object_id=obj.pk, event_type=event_type)
-    try:
-        flush_events([EventContext(
-            object_type=ObjectType.objects.get_for_model(obj), object_id=obj.pk, object=obj,
-            event_type=event_type, snapshots=None, user=None, data=data,
-        )])
-    except Exception:
-        logger.exception('Event rules for %s on %r failed', event_type, obj)
-
-
-def review_notices(today=None):
-    """Notices for objects that turned due soon or overdue. Returns how many."""
-    today = today or timezone.localdate()
-    sent = 0
-    for policy in ReviewPolicy.objects.filter(enabled=True).select_related('object_type', 'reviewer_group'):
-        rows = annotate(policy, today=today)
-        if rows is None:
+def check_scope():
+    """Flag objects of open reviews that were deleted or left the policy's
+    filter. They stay in the review; deleted ones need no decision."""
+    flagged = 0
+    for policy in ReviewPolicy.objects.filter(reviews__status=RoundStatusChoices.OPEN).distinct():
+        items = ReviewItem.objects.filter(review__policy=policy, review__status=RoundStatusChoices.OPEN)
+        covered = covered_objects(policy)
+        model = policy.object_type.model_class()
+        if model is None or covered is None:
             continue
-        # Due within the "due soon" window, or already overdue (reviewed or not).
-        rows = rows.filter(review_due__lte=today + timedelta(days=policy.due_soon_days))
-        for obj in rows:
-            overdue = obj.review_due < today
-            event_type = REVIEW_OVERDUE if overdue else REVIEW_DUE
-            content_type = ContentType.objects.get_for_model(obj)
-            if not _once(f'{event_type}:{policy.pk}:{content_type.pk}:{obj.pk}:{obj.review_due}'):
+        object_ids = set(items.values_list('object_id', flat=True))
+        existing = set(model.objects.filter(pk__in=object_ids).values_list('pk', flat=True))
+        in_scope = set(covered.filter(pk__in=object_ids).values_list('pk', flat=True))
+        for item in items.exclude(scope_state=ScopeChoices.DELETED).select_related('review'):
+            if item.object_id not in existing:
+                state = ScopeChoices.DELETED if item.decision == DecisionChoices.PENDING else ScopeChoices.OUT_OF_SCOPE
+            elif item.object_id not in in_scope:
+                state = ScopeChoices.OUT_OF_SCOPE
+            else:
                 continue
-            _notify(obj, event_type, reviewers(policy, obj), {
-                'policy': policy.name, 'control_reference': policy.control_reference,
-                'due': obj.review_due.isoformat(), 'overdue': overdue,
-            })
-            sent += 1
-    return sent
+            if item.scope_state != state:
+                mark_scope(item, state)
+                flagged += 1
+    return flagged
+
+
+def _follow_up_done(item):
+    """Why a Remove follow-up is done, or '' if it is not."""
+    obj = item.object
+    if obj is None:
+        return _('Object deleted.')
+    status = getattr(obj, 'status', None)
+    if status and status in (item.review.policy.retired_statuses or ()):
+        return _('Status changed to {status}.').format(status=status)
+    # A model can say itself that it is gone (e.g. a membership a sync found removed).
+    if hasattr(obj, 'review_removed'):
+        return obj.review_removed() or ''
+    return ''
+
+
+def close_done_follow_ups():
+    """Close Remove follow-ups whose removal has happened. Returns how many."""
+    closed = 0
+    items = ReviewItem.objects.filter(
+        follow_up=FollowUpChoices.OPEN, decision=DecisionChoices.REMOVE,
+    ).select_related('review', 'review__policy')
+    for item in items:
+        if note := _follow_up_done(item):
+            close_follow_up(item, note, actor='system')
+            closed += 1
+    return closed
+
+
+def run_daily(today=None):
+    """Everything the daily job does. Returns a summary for the job log."""
+    today = today or timezone.localdate()
+    SentNotice.objects.filter(sent_at__lt=timezone.now() - KEEP_SENT).delete()
+    opened = open_due_reviews(today=today)
+    for review in opened:
+        notices.review_opened(review)
+    flagged = check_scope()
+    closed = close_done_follow_ups()
+    sent = (
+        notices.review_notices(today) + notices.object_notices(today) + notices.follow_up_notices(today)
+    )
+    return (
+        f'Opened {len(opened)} reviews; flagged {flagged} objects out of scope; '
+        f'closed {closed} follow-ups; sent {sent} notices.'
+    )
 
 
 @system_job(interval=24 * 60)
@@ -89,5 +108,4 @@ class ReviewNoticesJob(JobRunner):
         name = 'Review notices'
 
     def run(self, *args, **kwargs):
-        SentNotice.objects.filter(sent_at__lt=timezone.now() - KEEP_SENT).delete()
-        self.logger.info(f'Sent {review_notices()} review notices.')
+        self.logger.info(run_daily())
