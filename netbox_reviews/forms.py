@@ -28,8 +28,10 @@ from .choices import (
     SourceKindChoices,
 )
 from .filters import reviewable_types
+from .form_sections import FoldedFieldSet, FoldedFormMixin
 from .models import DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source
 from .models.reviews import BUNDLE_ALL, BUNDLE_OBJECT
+from .reports import visible
 
 YES_NO = forms.Select(choices=(('', '---------'), ('true', _('Yes')), ('false', _('No'))))
 
@@ -98,7 +100,7 @@ class DayListField(TextListField):
 # Review policies
 #
 
-class ReviewPolicyForm(NetBoxModelForm):
+class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
     object_type = ContentTypeChoiceField(
         queryset=ContentType.objects.none(), label=_('Object type'),
         # Re-draws the form, so "One review per" lists this type's fields.
@@ -128,19 +130,23 @@ class ReviewPolicyForm(NetBoxModelForm):
     )
     checklist = ChecklistField(
         label=_('Checklist'), required=False,
-        help_text=_('The reviewer answers each item with Pass, Fail or Not applicable.'),
+        help_text=_('The reviewer answers each item with Pass, Fail or Does not apply.'),
     )
     instructions = CommentField(label=_('Instructions'), required=False)
 
     fieldsets = (
-        FieldSet('name', 'description', 'control_reference', 'enabled', 'tags', name=_('Policy')),
-        FieldSet('object_type', 'filter', 'bundle_by', 'columns', name=_('Objects')),
-        FieldSet(
-            'interval_days', 'review_days', 'first_review_due', 'due_soon_days', 'reminder_days', name=_('Schedule'),
+        FieldSet('name', 'object_type', 'filter', 'bundle_by', name=_('Policy')),
+        FieldSet('interval_days', 'first_review_due', name=_('Schedule')),
+        FieldSet('reviewer_group', 'checklist', name=_('Review')),
+        FoldedFieldSet(
+            'description', 'control_reference', 'enabled', 'columns', 'instructions', 'tags',
+            name=_('More About the Policy'),
         ),
-        FieldSet('reviewer_group', 'escalation_group', 'allow_bulk_approve', 'block_self_review', name=_('Reviewers')),
-        FieldSet('checklist', 'instructions', name=_('Review')),
-        FieldSet('follow_up_days', 'retired_statuses', name=_('Follow-up')),
+        FoldedFieldSet(
+            'review_days', 'due_soon_days', 'reminder_days', 'escalation_group', 'allow_bulk_approve',
+            'block_self_review', 'follow_up_days', 'retired_statuses',
+            name=_('Reminders, Rules and Follow-up'),
+        ),
     )
 
     class Meta:
@@ -161,10 +167,17 @@ class ReviewPolicyForm(NetBoxModelForm):
             self.fields['bundle_by'].choices = [
                 (BUNDLE_OBJECT, _('Object (each object on its own)')), (BUNDLE_ALL, _('Policy (all objects together)')),
             ]
+            # Disabled fields are not sent when the form is redrawn, so the
+            # object type picked then gets its own default below.
+            self.fields['bundle_by'].widget.attrs['disabled'] = True
+            self.fields['bundle_by'].help_text = _('Pick an object type first.')
             return
         self.fields['bundle_by'].choices = bundle_choices(model)
         if not self.instance.pk and not self.is_bound:
-            self.initial.setdefault('bundle_by', default_bundle_by(model))
+            # Also when the type was changed and the new one lacks the picked field.
+            picked = (kwargs.get('initial') or {}).get('bundle_by')
+            if picked not in dict(self.fields['bundle_by'].choices):
+                self.initial['bundle_by'] = default_bundle_by(model)
 
     def _chosen_model(self):
         """The model of the object type picked in the form (or saved on the policy)."""
@@ -279,6 +292,33 @@ class DecisionForm(forms.Form):
         return data
 
 
+class DecisionRowForm(DecisionForm):
+    """One row of the table where several objects are reviewed at once: its own answers and decision."""
+
+    def __init__(self, checklist, *args, **kwargs):
+        super().__init__(checklist, *args, **kwargs)
+        self.fields['decision'].initial = DecisionChoices.APPROVE
+        self.fields['decision'].widget = forms.Select(
+            attrs={'class': 'form-select form-select-sm no-ts', 'aria-label': _('Decision')},
+            choices=self.fields['decision'].choices,
+        )
+        self.fields['comment'].widget = forms.TextInput(
+            attrs={'class': 'form-control form-control-sm', 'aria-label': _('Comment')},
+        )
+
+
+def decision_rows(checklist, objects, prefix, data=None, initial=None):
+    """
+    A DecisionRowForm for each object, as (object, form) pairs. `initial`
+    gives a row's starting values. The field names carry `prefix` and the
+    object's ID, so one object's answers are never taken for another's.
+    """
+    return [
+        (obj, DecisionRowForm(checklist, data, prefix=f'{prefix}_{obj.pk}', initial=initial(obj) if initial else None))
+        for obj in objects
+    ]
+
+
 class CompleteReviewForm(forms.Form):
     comment = forms.CharField(
         widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Closing comment'),
@@ -350,7 +390,11 @@ class ReviewItemFilterForm(NetBoxModelFilterSetForm):
 
 
 class MarkReviewedForm(forms.Form):
-    """Mark one object, or many at once, reviewed under a one-object-per-review policy."""
+    """
+    Mark one object, or many at once, reviewed under a one-object-per-review
+    policy. Several objects under a policy with a checklist get a row each
+    (`rows`) with their own answers, decision and comment.
+    """
     pk = forms.ModelMultipleChoiceField(queryset=ContentType.objects.none(), widget=forms.MultipleHiddenInput())
     policy = forms.ModelChoiceField(queryset=ReviewPolicy.objects.none(), label=_('Policy'))
     decision = forms.ChoiceField(
@@ -380,12 +424,28 @@ class MarkReviewedForm(forms.Form):
         except (TypeError, ValueError):
             self.policy = None
         self.check_names = []
-        for index, item in enumerate(self.policy.checklist if self.policy else ()):
+        self.rows = []
+        checklist = self.policy.checklist if self.policy else ()
+        chosen = self['pk'].value() or []
+        if checklist and len(chosen) > 1:
+            self.rows = decision_rows(
+                checklist, visible(user, model).filter(pk__in=chosen), f'policy_{self.policy.pk}',
+                data=self.data if self.is_bound else None,
+            )
+        if self.rows:
+            del self.fields['decision'], self.fields['comment']
+            return
+        for index, item in enumerate(checklist):
             name = f'check_{self.policy.pk}_{index}'
             self.fields[name] = forms.ChoiceField(
                 choices=CheckResultChoices, label=item, widget=forms.RadioSelect(attrs={'class': 'btn-check'}),
             )
             self.check_names.append(name)
+
+    def is_valid(self):
+        # Every row is checked, so that all mistakes show at once.
+        rows_valid = [form.is_valid() for _obj, form in self.rows]
+        return super().is_valid() and all(rows_valid)
 
     @property
     def check_fields(self):
@@ -397,6 +457,8 @@ class MarkReviewedForm(forms.Form):
 
     def clean(self):
         data = super().clean()
+        if self.rows:
+            return data
         decision = data.get('decision')
         if decision != DecisionChoices.APPROVE and not (data.get('comment') or '').strip():
             self.add_error('comment', _('Say what was corrected, found or why it should go.'))

@@ -435,7 +435,7 @@ class ReviewItem(ChangeLoggedModel):
         na = len(self.checks) - passed
         text = _('{passed} of {total} pass').format(passed=passed, total=len(self.checks))
         if na:
-            text += ', ' + _('{count} not applicable').format(count=na)
+            text += ', ' + _('does not apply: {count}').format(count=na)
         return text
 
     def clean(self):

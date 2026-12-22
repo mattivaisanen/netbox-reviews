@@ -50,6 +50,10 @@ class ReviewPolicyTable(NetBoxTable):
 
     class Meta(NetBoxTable.Meta):
         model = ReviewPolicy
+        empty_text = _(
+            'No review policies found. '
+            'A review policy says which objects are checked, how often and by whom.'
+        )
         fields = (
             'pk', 'id', 'name', 'description', 'object_type', 'filter', 'bundle_by', 'interval_days', 'review_days',
             'due_soon_days', 'first_review_due', 'reviewer_group', 'escalation_group', 'allow_bulk_approve',

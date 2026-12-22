@@ -65,6 +65,8 @@ class ReviewPolicyView(generic.ObjectView):
 class ReviewPolicyEditView(generic.ObjectEditView):
     queryset = ReviewPolicy.objects.all()
     form = forms.ReviewPolicyForm
+    template_name = 'netbox_reviews/folded_edit.html'
+    htmx_template_name = 'netbox_reviews/inc/folded_form.html'
 
 
 @register_model_view(ReviewPolicy, 'delete')

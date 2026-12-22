@@ -11,8 +11,9 @@ New:
   default, or per any relation, per policy or per object. Reviews open on
   schedule (or by hand), with a fixed list of objects.
 - Guided reviewing: **Continue** and **Submit and Next** through the
-  objects, a checklist per object, and bulk approve for objects with no
-  failed check (when the policy allows it).
+  objects, a checklist per object, and deciding several objects at once
+  (when the policy allows it). With a checklist, every object is answered
+  on its own row.
 - Decisions *Approve*, *Corrected*, *Issue found* and *Remove*; the last
   two open a follow-up, closed by hand or automatically.
 - Review tabs: Objects, Audit trail and Report. A printable report with a
@@ -38,6 +39,8 @@ New:
 - `sync_timeout` setting, and `manage.py` commands warn about wrong values
   in `configuration.py`.
 - Optional extras `ad` (python-ldap) and `excel` (openpyxl).
+- My Reviews: tick several single objects of a policy and mark them reviewed
+  together. With a checklist, each object gets its own answers and decision.
 
 Changed:
 
@@ -65,6 +68,12 @@ Changed:
 - `history/` and `record/` addresses lead to the new pages.
 - `netbox_reviews.public` API version 3: `open_review_id`,
   `open_review_for()` and an optional `user` argument.
+- The policy form shows the needed settings first. The rest is behind two
+  headings that open on click; a heading opens by itself when something in it
+  is set.
+- An empty list of review policies says what a policy is for.
+- The checklist answer *Not applicable* is now called *Does not apply*. The
+  stored value and the REST API value (`na`) are the same as before.
 
 Fixed:
 
@@ -74,6 +83,8 @@ Fixed:
 - Text starting with `=`, `+`, `-` or `@` was exported as a formula.
 - A wrong address on Mark Reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
+- A new policy kept one review per object after picking an object type,
+  instead of suggesting one per owner.
 
 Upgrading: run `migrate`. Users of AD Group Review follow
 [docs/upgrade-from-group-review.md](docs/upgrade-from-group-review.md).

@@ -2,7 +2,7 @@
 Reviews and their objects.
 
 The review page has tabs: Review (details, progress, Continue), Objects
-(the list, with bulk approve), Audit trail, Report and NetBox's Changelog.
+(the list, where several can be decided at once), Audit trail, Report and NetBox's Changelog.
 Continue opens the next object waiting for a decision on its own page;
 "Submit and Next" saves it and opens the next one.
 """
@@ -56,6 +56,16 @@ def _changes_since(obj, since):
     if since is not None:
         changes = changes.filter(time__gt=since)
     return changes.count()
+
+
+def decision_initial(item):
+    """Starting values of a decision form: what is saved for the object so far."""
+    initial = {'comment': item.comment, 'version': item.version}
+    if not item.is_pending:
+        initial['decision'] = item.decision
+    for index, check in enumerate(item.checks):
+        initial[f'check_{index}'] = check['result']
+    return initial
 
 
 def _stale_logon_days(obj):
@@ -296,25 +306,27 @@ class AddObjectsView(ReviewActionMixin, View):
 @register_model_view(Review, 'bulk_approve', path='bulk-approve')
 class BulkApproveView(ReviewActionMixin, View):
     """
-    Approve the ticked objects together. Only when the policy allows it, and
-    never for objects with a failed checklist item: every checklist item is
-    answered Pass.
+    Decide the ticked objects together, when the policy allows it. Without a
+    checklist they are approved at once. With one, a table opens first where
+    every object gets its own answers: they are never filled in unseen.
     """
+    template_name = 'netbox_reviews/review_selected.html'
 
     def post(self, request, pk):
         review = self.get_review(request, pk)
         if not review.policy.allow_bulk_approve:
             raise PermissionDenied
         pks = [value for value in request.POST.getlist('pk') if value.isdecimal()]
-        items = review.items.filter(pk__in=pks)
+        items = review.items.filter(pk__in=pks).order_by('object_repr', 'pk')
+        if review.checklist and items:
+            return self.decide_rows(request, review, items)
         done, skipped = 0, []
         for item in items:
-            if item.failed_checks or item.scope_state == ScopeChoices.DELETED:
+            if item.scope_state == ScopeChoices.DELETED:
                 skipped.append(item.object_repr)
                 continue
             try:
-                decide(item, request.user, DecisionChoices.APPROVE, item.comment if not item.is_pending else '',
-                       checks=[CheckResultChoices.PASS] * len(review.checklist))
+                decide(item, request.user, DecisionChoices.APPROVE, item.comment if not item.is_pending else '')
                 done += 1
             except (ValidationError, PermissionDenied) as error:
                 skipped.append(f'{item.object_repr} ({error_text(error)})')
@@ -323,7 +335,39 @@ class BulkApproveView(ReviewActionMixin, View):
                 'Approved {count} object.', 'Approved {count} objects.', done).format(count=done))
         if skipped:
             messages.warning(request, _('Not approved: {names}').format(names=', '.join(skipped)[:1000]))
-        return redirect(safe_return_url(request, reverse('plugins:netbox_reviews:review_objects', args=[pk])))
+        return redirect(self.return_url(request, review))
+
+    @staticmethod
+    def return_url(request, review):
+        return safe_return_url(request, reverse('plugins:netbox_reviews:review_objects', args=[review.pk]))
+
+    def decide_rows(self, request, review, items):
+        """Show the table of checklist answers, and save it when it comes back filled in."""
+        items = [item for item in items if item.scope_state != ScopeChoices.DELETED]
+        filled_in = '_decide' in request.POST
+        rows = forms.decision_rows(
+            review.checklist, items, 'item', data=request.POST if filled_in else None, initial=decision_initial,
+        )
+        # A list, not all() on a generator: every row is checked, so that all mistakes show at once.
+        if not filled_in or not all([form.is_valid() for _item, form in rows]):
+            return render(request, self.template_name, {
+                'object': review, 'rows': rows, 'checklist': review.checklist,
+                'instructions': review.instructions, 'return_url': self.return_url(request, review),
+            })
+        done, failed = 0, []
+        for item, form in rows:
+            try:
+                decide(item, request.user, form.cleaned_data['decision'], form.cleaned_data['comment'],
+                       checks=form.check_answers, seen=form.cleaned_data['version'] or None)
+                done += 1
+            except (ValidationError, PermissionDenied) as error:
+                failed.append(f'{item.object_repr} ({error_text(error)})')
+        if done:
+            messages.success(request, ngettext(
+                'Saved {count} decision.', 'Saved {count} decisions.', done).format(count=done))
+        if failed:
+            messages.warning(request, _('Not saved: {names}').format(names=', '.join(failed)[:1000]))
+        return redirect(self.return_url(request, review))
 
 
 @register_model_view(Review, 'complete', path='complete')
@@ -427,11 +471,7 @@ class ReviewItemView(generic.ObjectView):
             request.user, review, instance,
         )
         if decidable and form is None:
-            initial = {'decision': instance.decision if not instance.is_pending else None,
-                       'comment': instance.comment, 'version': instance.version}
-            for index, check in enumerate(instance.checks):
-                initial[f'check_{index}'] = check['result']
-            form = forms.DecisionForm(review.checklist, initial=initial)
+            form = forms.DecisionForm(review.checklist, initial=decision_initial(instance))
         obj = instance.object
         previous = ReviewItem.objects.filter(
             policy=instance.policy, object_type=instance.object_type, object_id=instance.object_id,
@@ -514,7 +554,8 @@ class CloseFollowUpView(ConditionalLoginRequiredMixin, View):
 class MarkReviewedView(ConditionalLoginRequiredMixin, View):
     """
     "Mark Reviewed" under one-object-per-review policies: one object, or
-    many at once with the same decision, comment and checklist answers.
+    many at once. With a checklist, each object gets its own answers and
+    decision; without one, all get the same decision and comment.
     Opened from an object's Reviews panel, or from an object list with the
     ticked rows: ?object_type=<id>&pk=<id>&pk=<id>[&policy=<id>].
     """
@@ -540,12 +581,17 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
             'objects': objects[:200],
             'object_count': objects.count(),
             'policy': form.policy,
+            'rows': form.rows,
+            'checklist': form.policy.checklist if form.policy else (),
             'return_url': safe_return_url(request, objects[0].get_absolute_url() if objects else '/'),
         }
 
     def get(self, request):
         require(request, 'netbox_reviews.change_reviewitem')
         content_type, model = self._model(request)
+        if not request.GET.getlist('pk'):
+            messages.warning(request, _('Select at least one object first.'))
+            return redirect(safe_return_url(request, reverse('plugins:netbox_reviews:my_reviews')))
         initial = {'pk': request.GET.getlist('pk'), 'policy': request.GET.get('policy')}
         form = forms.MarkReviewedForm(model, request.user, initial=initial)
         return render(request, self.template_name, self._context(request, content_type, model, form))
@@ -562,15 +608,17 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
         objects = reports.visible(request.user, model).filter(pk__in=chosen)
         covered = covered_objects(policy)
         covered_pks = set(covered.filter(pk__in=chosen).values_list('pk', flat=True)) if covered is not None else set()
+        row_forms = {obj.pk: row for obj, row in form.rows}
         done, skipped = 0, 0
         for obj in objects:
+            answers = row_forms.get(obj.pk, form)
             if obj.pk not in covered_pks or not can_review(request.user, policy, obj):
                 skipped += 1
                 continue
             try:
                 record_review(
-                    policy, obj, request.user, form.cleaned_data['decision'], form.cleaned_data['comment'],
-                    checks=form.check_answers,
+                    policy, obj, request.user, answers.cleaned_data['decision'], answers.cleaned_data['comment'],
+                    checks=answers.check_answers,
                 )
             except PermissionDenied:
                 # The user's permission covers only some reviews, not this one.

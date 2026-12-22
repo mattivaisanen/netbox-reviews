@@ -34,7 +34,7 @@ class CheckResultChoices(ChoiceSet):
     CHOICES = (
         (PASS, _('Pass'), 'green'),
         (FAIL, _('Fail'), 'red'),
-        (NOT_APPLICABLE, _('Not applicable'), 'gray'),
+        (NOT_APPLICABLE, _('Does not apply'), 'gray'),
     )
 
 

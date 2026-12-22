@@ -286,7 +286,7 @@ def item_rows(review):
 def checklist_rows(review):
     """(header, rows): one column per checklist item, for Excel's Checklist sheet."""
     header = (_('Object'), *review.checklist)
-    labels = {'pass': _('Pass'), 'fail': _('Fail'), 'na': _('Not applicable')}
+    labels = {'pass': _('Pass'), 'fail': _('Fail'), 'na': _('Does not apply')}
     rows = []
     for item in review.items.order_by('object_repr', 'pk'):
         answers = {check['check']: labels.get(check['result'], check['result']) for check in item.checks}

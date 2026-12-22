@@ -56,6 +56,48 @@ class PageTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(ReviewItem.objects.filter(policy=self.policy).count(), 2)
 
+    def test_bulk_review_answers_checklist_per_object(self):
+        """With a checklist, every ticked object has its own answers and decision."""
+        other = make_site('Site B')
+        policy = make_policy(name='Checked', checklist=['Address correct'])
+        url = reverse('plugins:netbox_reviews:record_review')
+        a, b = (f'policy_{policy.pk}_{site.pk}' for site in (self.site, other))
+        data = {
+            'object_type': self.site_type.pk, 'pk': [self.site.pk, other.pk], 'policy': policy.pk,
+            f'{a}-decision': 'approve', f'{a}-check_0': 'pass', f'{b}-decision': 'issue', f'{b}-check_0': 'fail',
+        }
+        # The second object still needs a comment, so neither is saved.
+        self.assertEqual(self.client.post(url, data).status_code, 200)
+        self.assertFalse(ReviewItem.objects.filter(policy=policy).exists())
+        self.client.post(url, {**data, f'{b}-comment': 'Wrong street'})
+        saved = {item.object_id: item for item in ReviewItem.objects.filter(policy=policy)}
+        self.assertEqual(saved[self.site.pk].decision, 'approve')
+        self.assertEqual(saved[other.pk].decision, 'issue')
+        self.assertEqual(saved[other.pk].checks[0]['result'], 'fail')
+
+    def test_my_reviews_marks_ticked_rows(self):
+        page = self.client.get(reverse('plugins:netbox_reviews:my_reviews'))
+        self.assertContains(page, f'name="pk" value="{self.site.pk}"')
+        # Nothing ticked: back with a message instead of an empty form.
+        url = reverse('plugins:netbox_reviews:record_review')
+        response = self.client.get(url, {'object_type': self.site_type.pk, 'policy': self.policy.pk})
+        self.assertRedirects(response, reverse('plugins:netbox_reviews:my_reviews'))
+
+    def test_new_policy_form_suggests_grouping(self):
+        """Picking an object type suggests owner; a grouping the user picked is kept."""
+        url = reverse('plugins:netbox_reviews:reviewpolicy_add')
+        self.assertTrue(self.client.get(url).context['form'].fields['bundle_by'].widget.attrs['disabled'])
+        for query, expected in (({}, 'owner'), ({'bundle_by': 'object'}, 'object')):
+            with self.subTest(query=query):
+                form = self.client.get(url, {'object_type': self.site_type.pk, **query}).context['form']
+                self.assertEqual(form['bundle_by'].value(), expected)
+
+    def test_folded_settings_open_when_changed(self):
+        url = reverse('plugins:netbox_reviews:reviewpolicy_add')
+        self.assertFalse(any(opened for _fieldset, _folded, opened in self.client.get(url).context['form'].sections))
+        form = self.client.get(url, {'control_reference': 'A.5'}).context['form']
+        self.assertEqual([opened for _fieldset, folded, opened in form.sections if folded], [True, False])
+
     def test_policy_checklist_rows(self):
         """The policy form saves the checklist rows in their listed order,
         drops empty ones, and with every row removed clears the checklist."""
@@ -142,9 +184,16 @@ class ReviewFlowTests(TestCase):
         })
         self.assertTrue(response.url.startswith(self.url('review_continue')))
 
-        # Bulk approve skips the object with a failed check.
-        pks = list(self.review.items.values_list('pk', flat=True))
-        self.client.post(self.url('review_bulk_approve'), {'pk': pks})
+        # Ticked objects each need their own checklist answers: nothing is saved without them.
+        rows = self.review.items.exclude(pk=item.pk)
+        data = {'pk': [row.pk for row in rows]}
+        self.assertContains(self.client.post(self.url('review_bulk_approve'), data), 'Address correct')
+        data['_decide'] = ''
+        data.update({f'item_{row.pk}-decision': 'approve' for row in rows})
+        self.client.post(self.url('review_bulk_approve'), data)
+        self.assertEqual(self.review.items.filter(decision='approve').count(), 0)
+        data.update({f'item_{row.pk}-check_0': 'pass' for row in rows})
+        self.client.post(self.url('review_bulk_approve'), data)
         self.assertEqual(self.review.items.filter(decision='approve').count(), 2)
         item.refresh_from_db()
         self.assertEqual(item.decision, 'issue')

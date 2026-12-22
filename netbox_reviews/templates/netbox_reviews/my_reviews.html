@@ -11,30 +11,49 @@
   <div class="table-responsive">{% render_table table 'inc/table.html' %}</div>
 </div>
 
-<div class="card">
-  <h2 class="card-header">{% trans "Single Objects Due" %}</h2>
-  <table class="table table-hover">
-    <thead>
-      <tr><th>{% trans "Object" %}</th><th>{% trans "Policy" %}</th><th>{% trans "Last reviewed" %}</th><th>{% trans "Due" %}</th><th>{% trans "Status" %}</th><th></th></tr>
-    </thead>
-    <tbody>
-      {% for row in page.object_list %}
+<h2>{% trans "Single Objects Due" %}</h2>
+{% comment %}
+  One form per policy, since a decision is recorded under one policy. The
+  ticked rows open the same "Mark Reviewed" page as NetBox's object lists.
+{% endcomment %}
+{% regroup page.object_list by policy as groups %}
+{% for group in groups %}
+  <form method="get" action="{% url 'plugins:netbox_reviews:record_review' %}" class="card mb-3">
+    <input type="hidden" name="object_type" value="{{ group.grouper.object_type_id }}">
+    <input type="hidden" name="policy" value="{{ group.grouper.pk }}">
+    <input type="hidden" name="return_url" value="{{ request.get_full_path }}">
+    <h2 class="card-header">
+      {{ group.grouper|linkify }}
+      <div class="card-actions">
+        <button type="submit" class="btn btn-sm btn-primary"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Mark Selected Reviewed" %}</button>
+      </div>
+    </h2>
+    <table class="table table-hover">
+      <thead>
         <tr>
-          <td>{{ row.object|linkify }}</td>
-          <td>{{ row.policy|linkify }}</td>
-          <td>{% if row.object.review_last %}{{ row.object.review_last|isodate }} <span class="text-secondary">{{ row.object.review_by }}</span>{% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}</td>
-          <td>{{ row.object.review_due|isodate }}</td>
-          <td>{% include 'netbox_reviews/inc/status_badge.html' with item=row %}</td>
-          <td class="text-end">
-            <a href="{% url 'plugins:netbox_reviews:record_review' %}?object_type={{ row.policy.object_type_id }}&pk={{ row.object.pk }}&policy={{ row.policy.pk }}&return_url={{ request.get_full_path|urlencode }}"
-               class="btn btn-sm btn-outline-primary"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Mark Reviewed" %}</a>
-          </td>
+          <th class="w-1"><input type="checkbox" class="toggle form-check-input" aria-label="{% trans "Select all" %}"></th>
+          <th>{% trans "Object" %}</th><th>{% trans "Last reviewed" %}</th><th>{% trans "Due" %}</th><th>{% trans "Status" %}</th><th></th>
         </tr>
-      {% empty %}
-        <tr><td colspan="6" class="text-center text-muted">&mdash; {% trans "Nothing due" %} &mdash;</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
+      </thead>
+      <tbody>
+        {% for row in group.list %}
+          <tr>
+            <td><input type="checkbox" name="pk" value="{{ row.object.pk }}" class="form-check-input" aria-label="{{ row.object }}"></td>
+            <td>{{ row.object|linkify }}</td>
+            <td>{% if row.object.review_last %}{{ row.object.review_last|isodate }} <span class="text-secondary">{{ row.object.review_by }}</span>{% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}</td>
+            <td>{{ row.object.review_due|isodate }}</td>
+            <td>{% include 'netbox_reviews/inc/status_badge.html' with item=row %}</td>
+            <td class="text-end">
+              <a href="{% url 'plugins:netbox_reviews:record_review' %}?object_type={{ row.policy.object_type_id }}&pk={{ row.object.pk }}&policy={{ row.policy.pk }}&return_url={{ request.get_full_path|urlencode }}"
+                 class="btn btn-sm btn-outline-primary"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Mark Reviewed" %}</a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </form>
+{% empty %}
+  <div class="card"><div class="card-body text-center text-muted">&mdash; {% trans "Nothing due" %} &mdash;</div></div>
+{% endfor %}
 {% include 'netbox_reviews/inc/pager.html' %}
 {% endblock %}
