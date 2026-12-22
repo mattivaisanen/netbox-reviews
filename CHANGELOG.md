@@ -72,6 +72,8 @@ Changed:
   headings that open on click; a heading opens by itself when something in it
   is set.
 - An empty list of review policies says what a policy is for.
+- The checklist answer *Not applicable* is now called *Does not apply*. The
+  stored value and the REST API value (`na`) are the same as before.
 
 Fixed:
 

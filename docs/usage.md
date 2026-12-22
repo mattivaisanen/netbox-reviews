@@ -19,7 +19,7 @@
 | Block self-review | A reviewer cannot decide about their own account or object. |
 | Follow-up days | Days to close a follow-up before it is reported as late. |
 | Retired statuses | Object statuses that count as removed, closing a *Remove* follow-up. |
-| Checklist | Items answered *Pass*, *Fail* or *Not applicable* for each object. |
+| Checklist | Items answered *Pass*, *Fail* or *Does not apply* for each object. |
 | Instructions, control reference | Shown to reviewers and printed on reports. |
 
 If a filter stops working, for example because the site it names got a new

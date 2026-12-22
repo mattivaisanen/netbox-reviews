@@ -130,7 +130,7 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
     )
     checklist = ChecklistField(
         label=_('Checklist'), required=False,
-        help_text=_('The reviewer answers each item with Pass, Fail or Not applicable.'),
+        help_text=_('The reviewer answers each item with Pass, Fail or Does not apply.'),
     )
     instructions = CommentField(label=_('Instructions'), required=False)
 

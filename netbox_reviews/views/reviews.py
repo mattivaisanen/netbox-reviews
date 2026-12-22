@@ -590,7 +590,7 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
         require(request, 'netbox_reviews.change_reviewitem')
         content_type, model = self._model(request)
         if not request.GET.getlist('pk'):
-            messages.warning(request, _('Tick at least one object first.'))
+            messages.warning(request, _('Select at least one object first.'))
             return redirect(safe_return_url(request, reverse('plugins:netbox_reviews:my_reviews')))
         initial = {'pk': request.GET.getlist('pk'), 'policy': request.GET.get('policy')}
         form = forms.MarkReviewedForm(model, request.user, initial=initial)
