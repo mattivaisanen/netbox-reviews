@@ -50,6 +50,7 @@ How the plugin is put together, and why.
 | `filters.py` | A policy's filter: the model's own FilterSet on the stored query string. |
 | `reports.py` | Report rows, checksum, CSV/Excel, audit pack. |
 | `sources/` | Connector interface (`__init__.py`), AD connector (`ad.py`), settings (`config.py`), sync into the directory tables (`sync.py`), sync jobs. |
+| `settings.py` | Reads and checks `PLUGINS_CONFIG`. |
 | `access.py` | Permission checks on single objects, and who may see an object's saved data. |
 | `redact.py` | Which fields count as secrets and are never copied into a review. |
 | `importer.py` | Copy of AD Group Review's data (`import_group_review`). |
@@ -150,4 +151,5 @@ cd /opt/netbox/netbox && python manage.py test netbox_reviews
 ```
 
 Sites are the reviewed objects; sources use a fake connector. The suite
-is kept small to save CI minutes.
+is kept small to save CI minutes. Pull requests test the newest NetBox only:
+run the workflow by hand before a release to test 4.7.0 too.

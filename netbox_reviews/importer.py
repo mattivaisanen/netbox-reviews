@@ -23,6 +23,7 @@ What becomes what:
   extended to the new types.
 """
 from dataclasses import dataclass, field
+
 from django.db import connection
 from django.utils import timezone
 
@@ -238,7 +239,7 @@ class Importer:
     #
 
     def _reviews(self, groups, memberships):
-        Review, ReviewItem = self.model['Review'], self.model['ReviewItem']
+        Review = self.model['Review']
         items_by_campaign = {}
         for row in _rows('reviewitem', order='campaign_id, id'):
             items_by_campaign.setdefault(row['campaign_id'], []).append(row)

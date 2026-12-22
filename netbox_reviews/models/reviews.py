@@ -30,7 +30,12 @@ from netbox.models import ChangeLoggedModel, NetBoxModel
 from netbox.models.features import NotificationsMixin
 
 from ..choices import (
-    CheckResultChoices, DecisionChoices, EventActionChoices, FollowUpChoices, RoundStatusChoices, ScopeChoices,
+    CheckResultChoices,
+    DecisionChoices,
+    EventActionChoices,
+    FollowUpChoices,
+    RoundStatusChoices,
+    ScopeChoices,
 )
 from ..filters import filter_error
 

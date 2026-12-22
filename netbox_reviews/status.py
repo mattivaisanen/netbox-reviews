@@ -20,7 +20,16 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from django.db.models import (
-    Case, CharField, DateField, DateTimeField, ExpressionWrapper, OuterRef, Q, Subquery, Value, When,
+    Case,
+    CharField,
+    DateField,
+    DateTimeField,
+    ExpressionWrapper,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+    When,
 )
 from django.db.models.functions import Cast, Coalesce, TruncDate
 from django.utils import timezone
@@ -52,7 +61,9 @@ def annotate(policy, queryset=None, today=None):
     tz = timezone.get_current_timezone()
     due = Coalesce(
         Cast(
-            ExpressionWrapper(TruncDate('review_last', tzinfo=tz) + Value(policy.interval), output_field=DateTimeField()),
+            ExpressionWrapper(
+                TruncDate('review_last', tzinfo=tz) + Value(policy.interval), output_field=DateTimeField(),
+            ),
             DateField(),
         ),
         Value(policy.first_review_due, output_field=DateField()),

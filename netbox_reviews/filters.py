@@ -24,11 +24,12 @@ def _filtered(model, text, queryset):
     if filterset_class is None:
         return None, _('Objects of this type cannot be filtered.')
     query = parse(text)
-    # A misspelled name would be ignored and match every object.
-    unknown = [key for key in query if key not in filterset_class.base_filters]
+    filterset = filterset_class(query, queryset)
+    # A misspelled name would be ignored and match every object. The filterset
+    # itself is asked, because it adds a filter for each custom field.
+    unknown = [key for key in query if key not in filterset.filters]
     if unknown:
         return None, _('Unknown filter: {names}.').format(names=', '.join(unknown))
-    filterset = filterset_class(query, queryset)
     if not filterset.is_valid():
         return None, '; '.join(f'{name}: {" ".join(errors)}' for name, errors in filterset.errors.items())
     return filterset.qs, None

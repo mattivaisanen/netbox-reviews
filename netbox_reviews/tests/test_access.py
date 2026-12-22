@@ -138,3 +138,10 @@ class PolicyTests(TestCase):
         ):
             response = self.client.get(f'/plugins/reviews/{old}')
             self.assertRedirects(response, new, fetch_redirect_response=False)
+
+    def test_bad_input_on_mark_reviewed(self):
+        url = reverse('plugins:netbox_reviews:record_review')
+        site_type = ContentType.objects.get_for_model(make_site()).pk
+        user_type = ContentType.objects.get(app_label='users', model='user').pk
+        for query in ('', '?object_type=abc', f'?object_type={site_type}&pk=abc', f'?object_type={user_type}&pk=1'):
+            self.assertEqual(self.client.get(url + query).status_code, 404, query)

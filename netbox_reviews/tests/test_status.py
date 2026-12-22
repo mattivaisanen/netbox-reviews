@@ -1,8 +1,12 @@
 from datetime import timedelta
+from io import BytesIO
 
-from django.test import TestCase
+from django.conf import settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
+from openpyxl import load_workbook
 
+from core.models import ObjectType
 from users.models import Group, Owner
 
 from ..choices import DecisionChoices, ReviewStatusChoices
@@ -54,6 +58,7 @@ class StatusTests(TestCase):
 
     def test_object_matching_twice_is_counted_once(self):
         from ipam.models import ASN, RIR
+
         from ..reports import status_counts
 
         rir = RIR.objects.create(name='RIR', slug='rir')
@@ -61,6 +66,34 @@ class StatusTests(TestCase):
         self.site.asns.set(asns)
         policy = make_policy(filter='&'.join(f'asn_id={asn.pk}' for asn in asns))
         self.assertEqual(status_counts(annotate(policy))[ReviewStatusChoices.NEVER], 1)
+
+    def test_custom_field_filter(self):
+        from extras.models import CustomField
+
+        field = CustomField.objects.create(name='floor', type='text')
+        field.object_types.set([ObjectType.objects.get_for_model(self.site)])
+        make_site('Site B')
+        self.site.custom_field_data = {'floor': '2'}
+        self.site.save()
+        self.assertEqual(list(annotate(make_policy(filter='cf_floor=2'))), [self.site])
+
+    def test_formulas_are_exported_as_text(self):
+        from ..reports import csv_safe, workbook_bytes
+
+        self.assertEqual(csv_safe('=1+1'), "'=1+1")
+        self.assertEqual(csv_safe(5), 5)
+        book = load_workbook(BytesIO(workbook_bytes([], [('Rows', ('Name',), [('=1+1',)])])))
+        self.assertEqual((book['Rows']['A2'].value, book['Rows']['A2'].data_type), ('=1+1', 's'))
+
+    def test_wrong_setting_warns_and_falls_back(self):
+        from ..settings import check_settings, get_setting
+
+        self.assertEqual(check_settings(None), [])
+        with override_settings(PLUGINS_CONFIG={'netbox_reviews': {
+            **settings.PLUGINS_CONFIG['netbox_reviews'], 'stale_logon_days': 'ninety',
+        }}):
+            self.assertEqual(len(check_settings(None)), 1)
+            self.assertEqual(get_setting('stale_logon_days'), 90)
 
     def test_bad_filter_is_refused(self):
         from django.core.exceptions import ValidationError

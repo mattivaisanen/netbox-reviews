@@ -22,11 +22,10 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.utils.translation import gettext as _
 
-from netbox.plugins.utils import get_plugin_config
-
 from .choices import DecisionChoices, FollowUpChoices, ReviewStatusChoices, RoundStatusChoices, ScopeChoices
 from .filters import policy_problem
 from .models import Review, ReviewPolicy
+from .settings import get_setting
 from .status import annotate, reviewable_q
 
 XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -145,6 +144,27 @@ def excel_available():
     except ImportError:
         return False
     return True
+
+
+#: A cell starting with one of these is run as a formula by Excel and LibreOffice.
+FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
+
+
+def csv_safe(value):
+    """A CSV cell that opens as text, never as a formula: a leading ' before a risky first character."""
+    if value is None:
+        return ''
+    return f"'{value}" if isinstance(value, str) and value.startswith(FORMULA_START) else value
+
+
+def _csv_text(header, rows):
+    buffer = io.StringIO()
+    # A byte order mark so Excel opens UTF-8 text correctly.
+    buffer.write('\ufeff')
+    writer = csv.writer(buffer)
+    writer.writerow([csv_safe(str(cell)) for cell in header])
+    writer.writerows([csv_safe(value) for value in row] for row in rows)
+    return buffer.getvalue()
 
 
 def _local(value):
@@ -299,7 +319,7 @@ def review_report_context(review, user):
         'checksum': checksum(rows),
         'generated': timezone.now(),
         'generated_by': user.get_username() if user else '',
-        'signature_lines': get_plugin_config('netbox_reviews', 'signature_lines'),
+        'signature_lines': get_setting('signature_lines'),
     }
 
 
@@ -309,14 +329,7 @@ def review_report_html(review, user):
 
 def review_csv(review):
     """The object rows as CSV text."""
-    buffer = io.StringIO()
-    # A byte order mark so Excel opens UTF-8 text correctly.
-    buffer.write('﻿')
-    writer = csv.writer(buffer)
-    writer.writerow(item_header(review))
-    for row in item_rows(review):
-        writer.writerow(['' if value is None else value for value in row])
-    return buffer.getvalue()
+    return _csv_text(item_header(review), item_rows(review))
 
 
 def review_xlsx(review):
@@ -412,11 +425,9 @@ def audit_pack(user, after, before, control='', source=None):
     reviews = list(audit_reviews(user, after, before, control, source))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as pack:
-        text = io.StringIO()
-        writer = csv.writer(text)
-        writer.writerow(AUDIT_HEADER)
-        writer.writerows([as_text(value) for value in row] for row in audit_rows(reviews))
-        pack.writestr('audit-summary.csv', '﻿' + text.getvalue())
+        pack.writestr('audit-summary.csv', _csv_text(
+            AUDIT_HEADER, ([as_text(value) for value in row] for row in audit_rows(reviews)),
+        ))
         if excel_available():
             pack.writestr('audit-summary.xlsx', workbook_bytes(
                 [(_('From'), after), (_('Until'), before), (_('Reviews'), len(reviews))],
@@ -437,15 +448,7 @@ def audit_pack(user, after, before, control='', source=None):
 
 def csv_response(name, header, rows):
     """A CSV download."""
-    response = HttpResponse(content_type='text/csv; charset=utf-8')
-    response['Content-Disposition'] = f'attachment; filename="{name}"'
-    # A byte order mark so Excel opens UTF-8 text correctly.
-    response.write('﻿')
-    writer = csv.writer(response)
-    writer.writerow(header)
-    for row in rows:
-        writer.writerow(['' if value is None else value for value in row])
-    return response
+    return file_response(name, _csv_text(header, rows), 'text/csv; charset=utf-8')
 
 
 def file_response(name, content, content_type):
@@ -484,6 +487,13 @@ def workbook_bytes(summary, sheets):
                     cell.number_format = 'yyyy-mm-dd hh:mm'
         sheet.freeze_panes = 'A2'
         sheet.auto_filter.ref = sheet.dimensions
+
+    # openpyxl reads text starting with = as a formula.
+    for sheet in workbook:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if cell.data_type == 'f':
+                    cell.data_type = 's'
 
     buffer = io.BytesIO()
     workbook.save(buffer)

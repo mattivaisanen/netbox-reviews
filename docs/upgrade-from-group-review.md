@@ -10,7 +10,7 @@ be entered again.
 
    ```bash
    source /opt/netbox/venv/bin/activate
-   pip install "netbox-reviews[ad,excel] @ git+https://github.com/mattivaisanen/netbox-reviews.git"
+   pip install "netbox-reviews[ad,excel] @ git+https://github.com/mattivaisanen/netbox-reviews.git@v0.2.0"
    ```
 
 2. Add it to `PLUGINS`, keeping the old one for now. Then migrate, see

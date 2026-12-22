@@ -8,11 +8,13 @@ changing them.
 |---|---|---|
 | `notifications` | `True` | NetBox notifications (the bell). `False` sends none; Event Rules still run. |
 | `journal` | `True` | Write each decision as a journal entry on the object. |
-| `stale_logon_days` | `90` | Accounts with no logon in this many days are highlighted. |
+| `stale_logon_days` | `90` | When reviewing a member, warn if the account has not logged on in this many days. |
+| `sync_timeout` | `1800` | Seconds one sync of a source may take. Raise it for very large directories. |
 | `signature_lines` | `['Reviewer, date', 'Approved by, date']` | Signature lines at the end of a printed review report. Empty list: none. |
 | `sources` | `{}` | Connection settings per source, below. |
 
-Everything else is set per policy in NetBox.
+A wrong value is reported by `manage.py` commands such as `migrate`, and the
+default is used instead. Everything else is set per policy in NetBox.
 
 ## Sources
 

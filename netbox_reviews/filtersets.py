@@ -4,15 +4,18 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from netbox.filtersets import ChangeLoggedModelFilterSet, NetBoxModelFilterSet
-from utilities.filtersets import register_filterset
 from users.models import Group, Owner, User
+from utilities.filtersets import register_filterset
 
 from .choices import (
-    AccountTypeChoices, DecisionChoices, FollowUpChoices, RoundStatusChoices, ScopeChoices, SourceKindChoices,
+    AccountTypeChoices,
+    DecisionChoices,
+    FollowUpChoices,
+    RoundStatusChoices,
+    ScopeChoices,
+    SourceKindChoices,
 )
-from .models import (
-    DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source,
-)
+from .models import DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source
 
 
 def _search(queryset, value, *fields):

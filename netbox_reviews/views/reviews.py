@@ -15,9 +15,9 @@ from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy
-from django.utils.translation import ngettext
+from django.utils.translation import gettext_lazy, ngettext
 from django.views.generic import View
 
 from netbox.object_actions import BulkExport, DeleteObject
@@ -28,9 +28,10 @@ from .. import filtersets, forms, reports, tables
 from ..access import allowed, check_saved, items_with_visible_data
 from ..bundles import add_new_objects, new_objects
 from ..choices import CheckResultChoices, DecisionChoices, FollowUpChoices, RoundStatusChoices, ScopeChoices
-from ..filters import covered_objects
+from ..filters import covered_objects, reviewable_types
 from ..models import Review, ReviewEvent, ReviewItem
 from ..recording import cancel_review, close_follow_up, complete_review, decide, record_review
+from ..settings import get_setting
 from ..status import can_decide, can_review, is_self_review
 from .utils import PAGE_SIZE, error_text, require, safe_return_url
 
@@ -57,6 +58,15 @@ def _changes_since(obj, since):
     return changes.count()
 
 
+def _stale_logon_days(obj):
+    """Days since the last logon of the account behind a membership, if longer than stale_logon_days."""
+    last_logon = getattr(getattr(obj, 'account', None), 'last_logon', None)
+    if last_logon is None:
+        return None
+    days = (timezone.now() - last_logon).days
+    return days if days >= get_setting('stale_logon_days') else None
+
+
 #
 # Reviews
 #
@@ -73,6 +83,8 @@ class ReviewListView(generic.ObjectListView):
 
 class ReviewTabMixin:
     """What every tab of a review shows in its header."""
+    # Edit has its own button in review_controls.html.
+    actions = (DeleteObject,)
     queryset = Review.objects.select_related('policy', 'policy__object_type', 'reviewer', 'reviewer_group', 'owner')
 
     def review_context(self, request, review):
@@ -88,7 +100,6 @@ class ReviewTabMixin:
 @register_model_view(Review)
 class ReviewView(ReviewTabMixin, generic.ObjectView):
     """The Review tab: what is reviewed, by whom, progress and Continue."""
-    actions = (DeleteObject,)
 
     def get_extra_context(self, request, instance):
         context = self.review_context(request, instance)
@@ -96,7 +107,9 @@ class ReviewView(ReviewTabMixin, generic.ObjectView):
             new = new_objects(instance)
             context['new_count'] = new.count() if new is not None else 0
             context['next_item'] = instance.pending_items().order_by('object_repr', 'pk').first()
-        context['timeline'] = [(step, reports.as_text(when), by) for step, when, by in reports.review_timeline(instance)]
+        context['timeline'] = [
+            (step, reports.as_text(when), by) for step, when, by in reports.review_timeline(instance)
+        ]
         context['reviewers'] = reports.reviewers_text(instance)
         return context
 
@@ -292,7 +305,7 @@ class BulkApproveView(ReviewActionMixin, View):
         review = self.get_review(request, pk)
         if not review.policy.allow_bulk_approve:
             raise PermissionDenied
-        pks = [value for value in request.POST.getlist('pk') if value.isdigit()]
+        pks = [value for value in request.POST.getlist('pk') if value.isdecimal()]
         items = review.items.filter(pk__in=pks)
         done, skipped = 0, []
         for item in items:
@@ -435,6 +448,7 @@ class ReviewItemView(generic.ObjectView):
             'previous': previous,
             'changes': _changes_since(obj, previous.review.completed_at if previous else None),
             'changes_in_review': _changes_since(obj, review.data_as_of),
+            'stale_logon': _stale_logon_days(obj),
             'self_review': obj is not None and review.policy.block_self_review and is_self_review(request.user, obj),
             'pending_count': pending.count(),
             'position': position,
@@ -508,7 +522,10 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
 
     def _model(self, request):
         source = request.POST if request.method == 'POST' else request.GET
-        content_type = get_object_or_404(ContentType, pk=source.get('object_type') or 0)
+        type_id = source.get('object_type', '')
+        if not type_id.isdecimal() or not all(pk.isdecimal() for pk in source.getlist('pk')):
+            raise Http404
+        content_type = get_object_or_404(reviewable_types(), pk=type_id)
         model = content_type.model_class()
         if model is None:
             raise Http404

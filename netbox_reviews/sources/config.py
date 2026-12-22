@@ -16,7 +16,7 @@ read for the AD source copied from it.
 """
 from django.conf import settings as django_settings
 
-from netbox.plugins.utils import get_plugin_config
+from ..settings import get_setting
 
 #: The AD source made when AD Group Review's data is copied over.
 LEGACY_SOURCE_NAME = 'Active Directory'
@@ -55,7 +55,7 @@ def _legacy():
 def source_settings(source):
     """(settings dict with defaults filled in, True if read from AD Group Review's settings)."""
     defaults = DEFAULTS.get(source.kind, {})
-    configured = get_plugin_config('netbox_reviews', 'sources') or {}
+    configured = get_setting('sources')
     if source.name in configured:
         return {**defaults, **configured[source.name]}, False
     if source.kind == 'ad' and source.name == LEGACY_SOURCE_NAME and _legacy():
@@ -65,4 +65,4 @@ def source_settings(source):
 
 def configured_names():
     """Names under PLUGINS_CONFIG['netbox_reviews']['sources']."""
-    return sorted((get_plugin_config('netbox_reviews', 'sources') or {}).keys())
+    return sorted(get_setting('sources'))
