@@ -15,14 +15,22 @@ from utilities.views import ConditionalLoginRequiredMixin, register_model_view
 from .. import filtersets, forms, reports, tables
 from ..bundles import bundle_keys, bundle_object, due_date_for, objects_in_bundle, open_review
 from ..choices import DecisionChoices, RoundStatusChoices
+from ..filters import policy_problem
 from ..models import ReviewPolicy
 from ..notices import review_opened
 from .utils import error_text, require
 
 
+def with_review_count(queryset):
+    """Annotate policies with review_count, for the table's Reviews column."""
+    return queryset.annotate(review_count=Count('reviews', distinct=True))
+
+
 @register_model_view(ReviewPolicy, 'list', path='', detail=False)
 class ReviewPolicyListView(generic.ObjectListView):
-    queryset = ReviewPolicy.objects.select_related('object_type', 'reviewer_group', 'escalation_group')
+    queryset = with_review_count(
+        ReviewPolicy.objects.select_related('object_type', 'reviewer_group', 'escalation_group'),
+    )
     filterset = filtersets.ReviewPolicyFilterSet
     filterset_form = forms.ReviewPolicyFilterForm
     table = tables.ReviewPolicyTable
@@ -36,7 +44,7 @@ class ReviewPolicyView(generic.ObjectView):
 
     def get_extra_context(self, request, instance):
         rows = reports.policy_objects(instance, request.user)
-        open_reviews = instance.reviews.filter(status=RoundStatusChoices.OPEN).annotate(
+        open_reviews = instance.reviews.restrict(request.user, 'view').filter(status=RoundStatusChoices.OPEN).annotate(
             item_count=Count('items'),
             done_count=Count('items', filter=~Q(items__decision=DecisionChoices.PENDING)),
         )
@@ -44,6 +52,7 @@ class ReviewPolicyView(generic.ObjectView):
         open_table.configure(request)
         return {
             'counts': reports.status_counts(rows) if rows is not None else None,
+            'problem': policy_problem(instance),
             'object_model': instance.object_type.model_class(),
             'open_table': open_table,
             'open_count': open_reviews.count(),
@@ -65,7 +74,7 @@ class ReviewPolicyDeleteView(generic.ObjectDeleteView):
 
 @register_model_view(ReviewPolicy, 'bulk_edit', path='edit', detail=False)
 class ReviewPolicyBulkEditView(generic.BulkEditView):
-    queryset = ReviewPolicy.objects.all()
+    queryset = with_review_count(ReviewPolicy.objects.all())
     filterset = filtersets.ReviewPolicyFilterSet
     table = tables.ReviewPolicyTable
     form = forms.ReviewPolicyBulkEditForm
@@ -73,7 +82,7 @@ class ReviewPolicyBulkEditView(generic.BulkEditView):
 
 @register_model_view(ReviewPolicy, 'bulk_delete', path='delete', detail=False)
 class ReviewPolicyBulkDeleteView(generic.BulkDeleteView):
-    queryset = ReviewPolicy.objects.all()
+    queryset = with_review_count(ReviewPolicy.objects.all())
     filterset = filtersets.ReviewPolicyFilterSet
     table = tables.ReviewPolicyTable
 

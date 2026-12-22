@@ -1,8 +1,8 @@
 """
-Copy AD Group Review's data (netbox_group_review) into this plugin. The
-same copy runs once during `migrate`; run this to see what it would copy,
-or to copy what was added to the old plugin since. Rows already copied
-are skipped, so it is safe to run again.
+Copy AD Group Review's data (netbox_group_review) into this plugin, when
+you are ready to leave that plugin: tags, journal entries, bookmarks and
+subscriptions move with it. --dry-run shows what would be copied. Rows
+already copied are skipped, so it is safe to run again.
 """
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction

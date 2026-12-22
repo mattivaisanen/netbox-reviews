@@ -52,6 +52,16 @@ class StatusTests(TestCase):
         self.assertNotIn(other.pk, pks)
         self.assertEqual([state.policy for state in states_for(other)], [])
 
+    def test_object_matching_twice_is_counted_once(self):
+        from ipam.models import ASN, RIR
+        from ..reports import status_counts
+
+        rir = RIR.objects.create(name='RIR', slug='rir')
+        asns = [ASN.objects.create(asn=64500 + n, rir=rir) for n in range(3)]
+        self.site.asns.set(asns)
+        policy = make_policy(filter='&'.join(f'asn_id={asn.pk}' for asn in asns))
+        self.assertEqual(status_counts(annotate(policy))[ReviewStatusChoices.NEVER], 1)
+
     def test_bad_filter_is_refused(self):
         from django.core.exceptions import ValidationError
 

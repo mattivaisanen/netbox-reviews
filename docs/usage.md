@@ -22,6 +22,10 @@
 | Checklist | Items answered *Pass*, *Fail* or *Not applicable* for each object. |
 | Instructions, control reference | Shown to reviewers and printed on reports. |
 
+If a filter stops working, for example because the site it names got a new
+slug, the policy covers nothing. Its page, Review status and Audit summary
+then say so, and the reviewer and escalation groups are told every day.
+
 ## Who reviews
 
 In order: the bundle's own reviewer (for example a directory group's
@@ -54,6 +58,10 @@ the checklist, pick a decision and press **Submit and next**:
 
 A decision can be changed until the review is completed; the change is
 recorded. When every object is decided, **Complete** closes the review.
+The object's data is kept with the decision, without passwords and keys.
+It is shown to users who may view the object. The columns and the object's
+name are shown to everyone who may view the review.
+
 An object deleted during the review is reported as *Deleted before
 decision*.
 

@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from netbox.context import current_request
@@ -142,13 +143,19 @@ def _save_account(source, entry):
             values[name] = value[:DirectoryAccount._meta.get_field(name).max_length]
     external_id = str(entry.object_guid) if entry.object_guid else ''
     accounts = DirectoryAccount.objects.filter(source=source)
+    same_dn = accounts.filter(distinguished_name__iexact=entry.distinguished_name)
     if external_id:
-        account = accounts.filter(external_id=external_id).first()
+        # An account first kept by its DN alone gets its ID once it can be read.
+        account = accounts.filter(external_id=external_id).first() or same_dn.filter(external_id='').first()
+        values['external_id'] = external_id
     else:
-        # Members that could not be read are matched by DN.
-        account = accounts.filter(external_id='', distinguished_name__iexact=entry.distinguished_name).first()
+        # The member could not be read: it is the account last seen with this
+        # DN, and what is known about it is kept.
+        account = same_dn.order_by(F('last_synced').desc(nulls_last=True), '-pk').first()
+        if account is not None:
+            return account
     if account is None:
-        account = DirectoryAccount(source=source, external_id=external_id, **values)
+        account = DirectoryAccount(source=source, **values)
         account.save()
     elif _apply(account, values):
         account.save()

@@ -1,8 +1,8 @@
 # Moving from AD Group Review
 
 `netbox-group-review` is now part of this plugin. Its groups, accounts,
-memberships and reviews are copied over automatically; nothing has to be
-entered again.
+memberships and reviews are copied over with one command; nothing has to
+be entered again.
 
 ## Steps
 
@@ -13,29 +13,25 @@ entered again.
    pip install "netbox-reviews[ad,excel] @ git+https://github.com/mattivaisanen/netbox-reviews.git"
    ```
 
-2. Add it to `PLUGINS`, keeping the old one for now, then migrate and
-   restart:
+2. Add it to `PLUGINS`, keeping the old one for now. Then migrate, see
+   what would be copied, copy it and restart:
 
    ```python
    PLUGINS = ['netbox_group_review', 'netbox_reviews']
    ```
 
    ```bash
-   cd /opt/netbox/netbox && python manage.py migrate
+   cd /opt/netbox/netbox
+   python manage.py migrate
+   python manage.py import_group_review --dry-run
+   python manage.py import_group_review
    sudo systemctl restart netbox netbox-rq
    ```
 
-   `migrate` copies the data. To see first what it would copy, migrate
-   in two steps:
-
-   ```bash
-   python manage.py migrate netbox_reviews 0009
-   python manage.py import_group_review --dry-run
-   python manage.py migrate
-   ```
-
-   `import_group_review` can also be run later to copy anything added to
-   the old plugin since; rows already copied are skipped.
+   Tags, journal entries, bookmarks and subscriptions move to the new
+   objects, so the old plugin no longer shows them. Copy when you are
+   ready to switch. The command can be run again later; rows already
+   copied are skipped.
 
 3. Check the copy under **Reviews → Setup → Sources → Active Directory**
    and **Reviews → Reviews**.
@@ -70,5 +66,5 @@ entered again.
 | Tags, journal entries, bookmarks, subscriptions | Moved to the new objects |
 | Object permissions on the old types | Extended to the new types |
 
-The old tables are only read. If something looks wrong, the old plugin
+The old plugin's own tables are only read. If something looks wrong, it
 still works until step 5.

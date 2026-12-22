@@ -9,7 +9,7 @@ from django.utils import timezone
 from ..bundles import bundle_keys, open_review
 from ..choices import DecisionChoices, FollowUpChoices
 from ..jobs import close_done_follow_ups
-from ..models import DirectoryGroup, DirectoryMembership, ReviewPolicy, Source
+from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, ReviewPolicy, Source
 from ..recording import decide
 from ..sources import Connector
 from ..sources.ad import AccountEntry, GroupEntry, GroupMembers
@@ -95,3 +95,22 @@ class SyncTests(TestCase):
         self.assertEqual(result.groups_missing, 1)
         group.refresh_from_db()
         self.assertFalse(group.in_directory)
+
+    def test_unreadable_member_keeps_its_membership(self):
+        """A member that can only be read by its DN is still the same member, before and after."""
+        group = add_groups(self.source, [GROUP], policy=self.policy)[0][0]
+        before = set(group.memberships.values_list('pk', flat=True))
+        by_dn = AccountEntry(distinguished_name=account('bob', 2).distinguished_name)
+        for bob in (by_dn, account('bob', 2)):
+            FakeConnector.members = [account('alice', 1), bob]
+            result = sync_source(self.source)
+            self.assertEqual((result.members_added, result.members_removed), (0, 0))
+        self.assertEqual(set(group.memberships.values_list('pk', flat=True)), before)
+        self.assertTrue(DirectoryAccount.objects.filter(sam_account_name='bob', enabled=True).exists())
+
+    def test_account_first_kept_by_dn_gets_its_id(self):
+        FakeConnector.members = [AccountEntry(distinguished_name=account('bob', 2).distinguished_name)]
+        add_groups(self.source, [GROUP], policy=self.policy)
+        FakeConnector.members = [account('bob', 2)]
+        self.assertEqual(sync_source(self.source).members_removed, 0)
+        self.assertEqual(DirectoryAccount.objects.get().external_id, str(account('bob', 2).object_guid))

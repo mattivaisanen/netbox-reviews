@@ -25,6 +25,7 @@ from django.utils.translation import gettext as _
 from netbox.plugins.utils import get_plugin_config
 
 from .choices import DecisionChoices, FollowUpChoices, ReviewStatusChoices, RoundStatusChoices, ScopeChoices
+from .filters import policy_problem
 from .models import Review, ReviewPolicy
 from .status import annotate, reviewable_q
 
@@ -60,7 +61,7 @@ def policy_objects(policy, user, statuses=None, mine=False):
 def status_counts(rows):
     """{status: count} of an annotated queryset, every status present."""
     counts = dict.fromkeys(ReviewStatusChoices.values(), 0)
-    for row in rows.order_by().values('review_status').annotate(n=Count('pk')):
+    for row in rows.order_by().values('review_status').annotate(n=Count('pk', distinct=True)):
         counts[row['review_status']] = row['n']
     return counts
 
@@ -112,23 +113,24 @@ class ChainedRows:
 
 
 def status_report(user, policies, statuses=None, mine=False):
-    """(summary, rows): per-policy counts, and every matching row."""
+    """(summary, rows): per-policy counts, and every matching row. A policy that cannot find its
+    objects is in the summary with its 'problem', so it never just looks finished."""
     summary = []
     parts = []
     for policy in policies:
         rows = policy_objects(policy, user, mine=mine)
-        if rows is None:
-            continue
-        counts = status_counts(rows)
+        counts = status_counts(rows) if rows is not None else dict.fromkeys(ReviewStatusChoices.values(), 0)
         total = sum(counts.values())
         on_time = counts[ReviewStatusChoices.OK] + counts[ReviewStatusChoices.DUE_SOON]
         summary.append({
             'policy': policy,
+            'problem': policy_problem(policy),
             'counts': counts,
             'total': total,
             'on_time_percent': round(100 * on_time / total) if total else None,
         })
-        parts.append((policy, rows.filter(review_status__in=statuses) if statuses else rows))
+        if rows is not None:
+            parts.append((policy, rows.filter(review_status__in=statuses) if statuses else rows))
     return summary, ChainedRows(parts)
 
 

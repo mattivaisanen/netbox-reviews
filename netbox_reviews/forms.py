@@ -353,10 +353,10 @@ class MarkReviewedForm(forms.Form):
         help_text=_('Required unless the decision is Approve.'),
     )
 
-    def __init__(self, model, *args, **kwargs):
+    def __init__(self, model, user, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['pk'].queryset = model.objects.all()
-        policies = ReviewPolicy.objects.filter(
+        policies = ReviewPolicy.objects.restrict(user, 'view').filter(
             enabled=True, bundle_by=BUNDLE_OBJECT, object_type=ContentType.objects.get_for_model(model),
         )
         self.fields['policy'].queryset = policies
@@ -403,9 +403,9 @@ class StatusFilterForm(forms.Form):
     status = forms.MultipleChoiceField(choices=ReviewStatusChoices, required=False, label=_('Status'))
     mine = forms.BooleanField(required=False, label=_('I can review'))
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, user, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['policy_id'].queryset = ReviewPolicy.objects.filter(enabled=True)
+        self.fields['policy_id'].queryset = ReviewPolicy.objects.restrict(user, 'view').filter(enabled=True)
 
 
 class AuditPeriodForm(forms.Form):
@@ -413,7 +413,11 @@ class AuditPeriodForm(forms.Form):
     before = forms.DateField(required=False, label=_('Until'), widget=DatePicker())
     control = forms.CharField(required=False, label=_('Control'),
                               help_text=_("Part of the policies' control reference, e.g. 5.18."))
-    source = forms.ModelChoiceField(queryset=Source.objects.all(), required=False, label=_('Source'))
+    source = forms.ModelChoiceField(queryset=Source.objects.none(), required=False, label=_('Source'))
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['source'].queryset = Source.objects.restrict(user, 'view')
 
 
 #

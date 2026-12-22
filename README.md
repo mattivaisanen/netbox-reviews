@@ -39,7 +39,7 @@ and a record of who reviewed what, when, and with what outcome.
    or automatically once the object is gone or the membership removed.
 
 Every decision is also written to the object's journal. The plugin never
-changes NetBox's own tables.
+changes the objects under review.
 
 ## Requirements
 
@@ -90,7 +90,7 @@ cd /opt/netbox/netbox && python manage.py migrate
 Restart NetBox and its worker. The [changelog](CHANGELOG.md) lists what
 each version needs. Users of **netbox-group-review** follow
 [Moving from AD Group Review](docs/upgrade-from-group-review.md): their
-groups, members and reviews are copied over automatically.
+groups, members and reviews are copied over with one command.
 
 ## Uninstalling
 

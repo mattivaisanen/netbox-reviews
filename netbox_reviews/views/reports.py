@@ -47,7 +47,7 @@ class StatusReportView(ConditionalLoginRequiredMixin, View):
 
     def get(self, request):
         require(request, 'netbox_reviews.view_reviewpolicy')
-        form = forms.StatusFilterForm(request.GET)
+        form = forms.StatusFilterForm(request.user, request.GET)
         form.is_valid()
         data = getattr(form, 'cleaned_data', {})
         policies = ReviewPolicy.objects.restrict(request.user, 'view').filter(enabled=True).select_related(
@@ -82,7 +82,7 @@ class AuditSummaryView(ConditionalLoginRequiredMixin, View):
 
     def get(self, request):
         require(request, 'netbox_reviews.view_reviewpolicy', 'netbox_reviews.view_review')
-        form = forms.AuditPeriodForm(request.GET)
+        form = forms.AuditPeriodForm(request.user, request.GET)
         form.is_valid()
         data = getattr(form, 'cleaned_data', {})
         today = timezone.localdate()

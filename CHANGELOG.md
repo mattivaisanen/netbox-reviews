@@ -23,9 +23,13 @@ New:
   schedule; group membership access reviews.
 - Policy settings: reminder days, escalation group, follow-up days,
   retired statuses, block self-review, bulk approve.
-- Event types Review opened, Review completed, Follow-up open and Source
-  sync failed.
-- `import_group_review` command; the same copy runs during `migrate`.
+- Event types Review opened, Review completed, Follow-up open, Source
+  sync failed and Review policy filter broken.
+- A policy whose filter stops working is marked on its page, Review
+  status and Audit summary, and its groups are told every day.
+- `import_group_review` command that copies AD Group Review's data. It has
+  a dry run, and nothing is copied until you run it.
+- REST API: `review_count` on policies.
 - Optional extras `ad` (python-ldap) and `excel` (openpyxl).
 
 Changed:
@@ -37,8 +41,27 @@ Changed:
   permissions are carried over.
 - REST API: `reviews` are now review rounds; single decisions are under
   `review-objects`, which still accepts the old fields on `POST`.
-- `netbox_reviews.public` API version 3: `open_review_id` and
-  `open_review_for()`.
+  `POST` to `reviews` still marks an object reviewed.
+- REST API: a policy's `checklist` still accepts the text it was in 0.1.0
+  and saves it as `instructions`.
+- REST API: `decide`, `complete`, `cancel` and `sync` no longer need the
+  add permission, only the one in the readme.
+- Passwords, keys and other secrets are left out of the object data kept
+  with a decision, and upgrading removes them from existing decisions.
+  The data is shown only to users who may view the object, and is `null`
+  in the REST API for others and in webhooks.
+- Permissions limited to some policies or reviews are followed everywhere.
+- A reviewer with several objects due gets one notification per policy.
+- `history/` and `record/` addresses lead to the new pages.
+- `netbox_reviews.public` API version 3: `open_review_id`,
+  `open_review_for()` and an optional `user` argument.
+
+Fixed:
+
+- Deleting a review failed.
+- An object matching a filter in several ways was counted several times.
+- The Reviews column of the policy list showed an internal name.
+- A failing notice stopped the ones after it and was never sent.
 
 Upgrading: run `migrate`. Users of AD Group Review follow
 [docs/upgrade-from-group-review.md](docs/upgrade-from-group-review.md).

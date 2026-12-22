@@ -25,6 +25,7 @@ from django.db.models import (
 from django.db.models.functions import Cast, Coalesce, TruncDate
 from django.utils import timezone
 
+from .access import allowed
 from .choices import DecisionChoices, ReviewStatusChoices, RoundStatusChoices
 from .filters import covered_objects
 from .models import Review, ReviewItem, ReviewPolicy
@@ -104,10 +105,16 @@ def policies_for_type(model):
     return ReviewPolicy.objects.filter(enabled=True, object_type=ContentType.objects.get_for_model(model))
 
 
-def states_for(obj):
-    """[ReviewState] for every enabled policy that covers `obj`."""
+def states_for(obj, user=None):
+    """[ReviewState] for every enabled policy that covers `obj`. With `user`, only the policies
+    and open reviews that user may view."""
     states = []
-    for policy in policies_for_type(type(obj)).select_related('object_type', 'reviewer_group'):
+    policies = policies_for_type(type(obj)).select_related('object_type', 'reviewer_group')
+    open_items = ReviewItem.objects.filter(review__status=RoundStatusChoices.OPEN)
+    if user is not None:
+        policies = policies.restrict(user, 'view')
+        open_items = open_items.restrict(user, 'view')
+    for policy in policies:
         rows = annotate(policy, type(obj).objects.filter(pk=obj.pk))
         row = rows.values('review_due', 'review_status').first() if rows is not None else None
         if row is None:
@@ -115,9 +122,8 @@ def states_for(obj):
         last_review = _decided(policy).filter(object_id=obj.pk).select_related(
             'review', 'decided_by',
         ).order_by('-review__completed_at').first()
-        open_item = ReviewItem.objects.filter(
+        open_item = open_items.filter(
             policy=policy, object_type_id=policy.object_type_id, object_id=obj.pk,
-            review__status=RoundStatusChoices.OPEN,
         ).select_related('review').first()
         states.append(ReviewState(policy, last_review, row['review_due'], row['review_status'], open_item))
     return states
@@ -129,6 +135,7 @@ def states_for(obj):
 
 #: The permission to decide on objects (and to mark them reviewed).
 DECIDE_PERM = 'netbox_reviews.change_reviewitem'
+
 
 def _owner_field(model):
     return any(field.name == 'owner' for field in model._meta.concrete_fields)
@@ -187,6 +194,8 @@ def can_decide(user, review, item=None):
         return False
     if user.is_superuser:
         return True
+    if item is not None and not allowed(user, 'change', item):
+        return False
     if Review.objects.filter(pk=review.pk).filter(_review_q(user) | _nobody_q()).exists():
         return True
     obj = item.object if item is not None else None

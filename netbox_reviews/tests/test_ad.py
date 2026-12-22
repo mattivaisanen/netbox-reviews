@@ -179,3 +179,51 @@ class ServerURITest(SimpleTestCase):
     def test_list_of_servers(self):
         settings = {'server_uri': ['ldaps://dc01.example.org', 'ldaps://dc02.example.org']}
         self.assertEqual(ldap.server_uris(settings), 'ldaps://dc01.example.org ldaps://dc02.example.org')
+
+
+class GroupMembersTest(SimpleTestCase):
+    """A member list that cannot be trusted must raise: a missing member counts as removed."""
+    GROUP = 'CN=Admins,DC=example,DC=org'
+    MEMBER = 'CN=Alice,DC=example,DC=org'
+
+    def members(self, member_dns, by_member_of=(), member_error=None):
+        directory = ldap.Directory.__new__(ldap.Directory)
+        directory.settings = {'base_dn': 'DC=example,DC=org'}
+
+        def search(base, search_filter, attributes, scope=None):
+            if scope is None:
+                return [(dn, {}) for dn in by_member_of]
+            raise member_error
+
+        def read(dn, attribute):
+            return [dn.encode() for dn in member_dns] if attribute == 'member' else []
+
+        with mock.patch.object(directory, '_search', search), mock.patch.object(directory, '_read_ranged', read):
+            return directory.group_members(self.GROUP)
+
+    def test_unreadable_member_is_kept_by_its_dn(self):
+        result = self.members([self.MEMBER], member_error=ldap.NotReadable('no access'))
+        self.assertEqual([account.distinguished_name for account in result.accounts], [self.MEMBER])
+
+    def test_timeout_is_an_error(self):
+        with self.assertRaises(ldap.DirectoryError):
+            self.members([self.MEMBER], member_error=ldap.DirectoryError('timed out'))
+
+    def test_hidden_member_list_is_an_error(self):
+        with self.assertRaises(ldap.DirectoryError):
+            self.members([], by_member_of=[self.MEMBER])
+        self.assertEqual(self.members([]).accounts, [])
+
+    def test_only_clear_answers_are_not_readable(self):
+        import ldap as python_ldap
+
+        self.assertIsInstance(ldap._directory_error('x', python_ldap.NO_SUCH_OBJECT()), ldap.NotReadable)
+        self.assertNotIsInstance(ldap._directory_error('x', python_ldap.TIMEOUT()), ldap.NotReadable)
+
+
+class EncryptionTest(SimpleTestCase):
+
+    def test_plain_ldap(self):
+        self.assertTrue(ldap.unencrypted({'server_uri': ['ldaps://a.example.org', 'ldap://b.example.org']}))
+        self.assertFalse(ldap.unencrypted({'server_uri': 'ldap://a.example.org', 'start_tls': True}))
+        self.assertFalse(ldap.unencrypted({'server_uri': 'ldaps://a.example.org'}))

@@ -63,9 +63,12 @@ class ADConnector(Connector):
         return config_problems(self.settings)
 
     def warnings(self):
-        from .ad import tls_unverified
+        from .ad import tls_unverified, unencrypted
 
         warnings = []
+        if unencrypted(self.settings):
+            warnings.append('The connection is not encrypted: the bind password is sent as plain text. '
+                            'Use ldaps:// or turn on start_tls.')
         if tls_unverified(self.settings):
             warnings.append('tls_verify is off: the domain controller certificate is not checked.')
         if self.legacy_settings:

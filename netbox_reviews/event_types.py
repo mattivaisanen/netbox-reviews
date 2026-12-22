@@ -25,6 +25,8 @@ REVIEW_COMPLETED = 'netbox_reviews.review_completed'
 FOLLOW_UP_OPEN = 'netbox_reviews.follow_up_open'
 #: Reading a source (e.g. Active Directory) failed.
 SOURCE_SYNC_FAILED = 'netbox_reviews.source_sync_failed'
+#: A policy reviews nothing because its filter stopped working.
+POLICY_PROBLEM = 'netbox_reviews.policy_problem'
 
 EVENT_TYPES = (
     (REVIEW_OPENED, _('Review opened'), 'info'),
@@ -33,6 +35,7 @@ EVENT_TYPES = (
     (REVIEW_COMPLETED, _('Review completed'), 'success'),
     (FOLLOW_UP_OPEN, _('Review follow-up open'), 'warning'),
     (SOURCE_SYNC_FAILED, _('Source sync failed'), 'danger'),
+    (POLICY_PROBLEM, _('Review policy filter broken'), 'danger'),
 )
 
 

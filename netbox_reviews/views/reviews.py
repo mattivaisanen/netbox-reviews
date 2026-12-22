@@ -10,6 +10,7 @@ from django.contrib import messages
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -24,6 +25,7 @@ from netbox.views import generic
 from utilities.views import ConditionalLoginRequiredMixin, ViewTab, register_model_view
 
 from .. import filtersets, forms, reports, tables
+from ..access import allowed, check_saved, items_with_visible_data
 from ..bundles import add_new_objects, new_objects
 from ..choices import CheckResultChoices, DecisionChoices, FollowUpChoices, RoundStatusChoices, ScopeChoices
 from ..filters import covered_objects
@@ -78,7 +80,7 @@ class ReviewTabMixin:
         return {
             'counts': counts,
             'can_decide': review.is_open and can_decide(request.user, review),
-            'can_manage': review.is_open and request.user.has_perm('netbox_reviews.change_review'),
+            'can_manage': review.is_open and allowed(request.user, 'change', review),
             'excel': reports.excel_available(),
         }
 
@@ -193,6 +195,14 @@ class ReviewActionMixin(ConditionalLoginRequiredMixin):
             raise PermissionDenied
         return review
 
+    def get_managed_review(self, request, pk):
+        """The review, for a user who may change it."""
+        require(request, 'netbox_reviews.change_review')
+        review = self.get_review(request, pk, decide_needed=False)
+        if not allowed(request.user, 'change', review):
+            raise PermissionDenied
+        return review
+
 
 @register_model_view(Review, 'continue', path='continue')
 class ContinueView(ReviewActionMixin, View):
@@ -218,8 +228,7 @@ class ReviewEditView(ReviewActionMixin, View):
     template_name = 'netbox_reviews/review_edit.html'
 
     def _review(self, request, pk):
-        require(request, 'netbox_reviews.change_review')
-        review = self.get_review(request, pk, decide_needed=False)
+        review = self.get_managed_review(request, pk)
         if not review.is_open:
             raise PermissionDenied
         return review
@@ -238,16 +247,20 @@ class ReviewEditView(ReviewActionMixin, View):
         if not form.is_valid():
             return render(request, self.template_name, {'object': review, 'form': form})
         changes = []
+        review.snapshot()
         for name in ('name', 'due_date', 'reviewer', 'reviewer_group', 'owner'):
             old, new = getattr(review, name), form.cleaned_data[name]
             if old != new:
                 changes.append(f'{review._meta.get_field(name).verbose_name}: {old or "-"} → {new or "-"}')
                 setattr(review, name, new)
         if changes:
-            review.save()
-            ReviewEvent.objects.create(
-                review=review, actor_name=request.user.get_username(), action='reviewers', detail='; '.join(changes),
-            )
+            with transaction.atomic():
+                review.save()
+                check_saved(request.user, 'change', review)
+                ReviewEvent.objects.create(
+                    review=review, actor_name=request.user.get_username(), action='reviewers',
+                    detail='; '.join(changes),
+                )
             messages.success(request, _('Review updated.'))
         return redirect(review.get_absolute_url())
 
@@ -331,8 +344,7 @@ class CancelReviewView(ReviewActionMixin, View):
     template_name = 'netbox_reviews/review_cancel.html'
 
     def _review(self, request, pk):
-        require(request, 'netbox_reviews.change_review')
-        return self.get_review(request, pk, decide_needed=False)
+        return self.get_managed_review(request, pk)
 
     def get(self, request, pk):
         return render(request, self.template_name, {
@@ -428,7 +440,8 @@ class ReviewItemView(generic.ObjectView):
             'position': position,
             'total': review.items.count(),
             'can_close_follow_up': (instance.follow_up == FollowUpChoices.OPEN
-                                    and request.user.has_perm('netbox_reviews.change_reviewitem')),
+                                    and allowed(request.user, 'change', instance)),
+            'show_data': bool(instance.object_data) and bool(items_with_visible_data(request.user, [instance])),
         }
 
     def post(self, request, pk):
@@ -464,7 +477,9 @@ class CloseFollowUpView(ConditionalLoginRequiredMixin, View):
 
     def _item(self, request, pk):
         require(request, 'netbox_reviews.change_reviewitem')
-        return get_object_or_404(ReviewItem.objects.restrict(request.user, 'view'), pk=pk)
+        return get_object_or_404(
+            ReviewItem.objects.restrict(request.user, 'view').restrict(request.user, 'change'), pk=pk,
+        )
 
     def get(self, request, pk):
         return render(request, self.template_name, {'object': self._item(request, pk), 'form': forms.FollowUpForm()})
@@ -515,13 +530,13 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
         require(request, 'netbox_reviews.change_reviewitem')
         content_type, model = self._model(request)
         initial = {'pk': request.GET.getlist('pk'), 'policy': request.GET.get('policy')}
-        form = forms.MarkReviewedForm(model, initial=initial)
+        form = forms.MarkReviewedForm(model, request.user, initial=initial)
         return render(request, self.template_name, self._context(request, content_type, model, form))
 
     def post(self, request):
         require(request, 'netbox_reviews.change_reviewitem')
         content_type, model = self._model(request)
-        form = forms.MarkReviewedForm(model, request.POST)
+        form = forms.MarkReviewedForm(model, request.user, request.POST)
         if not form.is_valid():
             return render(request, self.template_name, self._context(request, content_type, model, form))
 
@@ -535,10 +550,15 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
             if obj.pk not in covered_pks or not can_review(request.user, policy, obj):
                 skipped += 1
                 continue
-            record_review(
-                policy, obj, request.user, form.cleaned_data['decision'], form.cleaned_data['comment'],
-                checks=form.check_answers,
-            )
+            try:
+                record_review(
+                    policy, obj, request.user, form.cleaned_data['decision'], form.cleaned_data['comment'],
+                    checks=form.check_answers,
+                )
+            except PermissionDenied:
+                # The user's permission covers only some reviews, not this one.
+                skipped += 1
+                continue
             done += 1
         skipped += len(chosen) - objects.count()
 

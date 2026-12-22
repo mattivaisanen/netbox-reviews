@@ -40,7 +40,7 @@
     <tbody>
       {% for entry in summary %}
         <tr>
-          <td>{{ entry.policy|linkify }}</td>
+          <td>{{ entry.policy|linkify }}{% if entry.problem %}<div class="text-danger small">{{ entry.problem }}</div>{% endif %}</td>
           <td>{{ entry.policy.control_reference|placeholder }}</td>
           <td>{{ entry.total }}</td>
           <td>{% if entry.on_time_percent is not None %}{{ entry.on_time_percent }} %{% else %}{{ ''|placeholder }}{% endif %}</td>
