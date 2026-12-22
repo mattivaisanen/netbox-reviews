@@ -58,6 +58,7 @@ class StatusTests(TestCase):
 
     def test_object_matching_twice_is_counted_once(self):
         from ipam.models import ASN, RIR
+
         from ..reports import status_counts
 
         rir = RIR.objects.create(name='RIR', slug='rir')

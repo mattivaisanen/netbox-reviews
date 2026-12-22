@@ -8,13 +8,18 @@ from users.api.serializers import GroupSerializer, OwnerSerializer, UserSerializ
 
 from ..access import items_with_visible_data
 from ..choices import (
-    AccountTypeChoices, CheckResultChoices, DecisionChoices, FollowUpChoices, MemberSinceSourceChoices,
-    ReviewStatusChoices, RoundStatusChoices, ScopeChoices, SourceKindChoices,
+    AccountTypeChoices,
+    CheckResultChoices,
+    DecisionChoices,
+    FollowUpChoices,
+    MemberSinceSourceChoices,
+    ReviewStatusChoices,
+    RoundStatusChoices,
+    ScopeChoices,
+    SourceKindChoices,
 )
 from ..filters import reviewable_types
-from ..models import (
-    DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source,
-)
+from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source
 
 
 def object_types():

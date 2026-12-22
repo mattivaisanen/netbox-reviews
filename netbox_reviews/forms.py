@@ -5,21 +5,29 @@ from django.utils.translation import gettext_lazy as _
 from netbox.forms import NetBoxModelBulkEditForm, NetBoxModelFilterSetForm, NetBoxModelForm
 from users.models import Group, Owner, User
 from utilities.forms.fields import (
-    CommentField, ContentTypeChoiceField, ContentTypeMultipleChoiceField, DynamicModelChoiceField,
-    DynamicModelMultipleChoiceField, TagFilterField,
+    CommentField,
+    ContentTypeChoiceField,
+    ContentTypeMultipleChoiceField,
+    DynamicModelChoiceField,
+    DynamicModelMultipleChoiceField,
+    TagFilterField,
 )
 from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import DatePicker, HTMXSelect
 
 from .bundles import bundle_choices, default_bundle_by
 from .choices import (
-    AccountTypeChoices, CheckResultChoices, DecisionChoices, FollowUpChoices, ReviewStatusChoices,
-    RoundStatusChoices, ScopeChoices, SourceKindChoices,
+    AccountTypeChoices,
+    CheckResultChoices,
+    DecisionChoices,
+    FollowUpChoices,
+    ReviewStatusChoices,
+    RoundStatusChoices,
+    ScopeChoices,
+    SourceKindChoices,
 )
 from .filters import reviewable_types
-from .models import (
-    DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source,
-)
+from .models import DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source
 from .models.reviews import BUNDLE_ALL, BUNDLE_OBJECT
 
 YES_NO = forms.Select(choices=(('', '---------'), ('true', _('Yes')), ('false', _('No'))))

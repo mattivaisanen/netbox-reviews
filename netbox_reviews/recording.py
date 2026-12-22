@@ -24,7 +24,12 @@ from utilities.serialization import serialize_object
 
 from .access import check_saved
 from .choices import (
-    CheckResultChoices, DecisionChoices, EventActionChoices, FollowUpChoices, RoundStatusChoices, ScopeChoices,
+    CheckResultChoices,
+    DecisionChoices,
+    EventActionChoices,
+    FollowUpChoices,
+    RoundStatusChoices,
+    ScopeChoices,
 )
 from .models import Review, ReviewEvent, ReviewItem
 from .redact import without_secrets

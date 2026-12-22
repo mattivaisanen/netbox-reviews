@@ -23,6 +23,7 @@ What becomes what:
   extended to the new types.
 """
 from dataclasses import dataclass, field
+
 from django.db import connection
 from django.utils import timezone
 

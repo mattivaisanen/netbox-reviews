@@ -20,7 +20,16 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from django.db.models import (
-    Case, CharField, DateField, DateTimeField, ExpressionWrapper, OuterRef, Q, Subquery, Value, When,
+    Case,
+    CharField,
+    DateField,
+    DateTimeField,
+    ExpressionWrapper,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+    When,
 )
 from django.db.models.functions import Cast, Coalesce, TruncDate
 from django.utils import timezone

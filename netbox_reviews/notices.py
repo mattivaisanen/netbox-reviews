@@ -24,7 +24,13 @@ from extras.models import Notification
 
 from .choices import FollowUpChoices, RoundStatusChoices
 from .event_types import (
-    FOLLOW_UP_OPEN, POLICY_PROBLEM, REVIEW_COMPLETED, REVIEW_DUE, REVIEW_OPENED, REVIEW_OVERDUE, SOURCE_SYNC_FAILED,
+    FOLLOW_UP_OPEN,
+    POLICY_PROBLEM,
+    REVIEW_COMPLETED,
+    REVIEW_DUE,
+    REVIEW_OPENED,
+    REVIEW_OVERDUE,
+    SOURCE_SYNC_FAILED,
 )
 from .filters import policy_problem
 from .models import Review, ReviewItem, ReviewPolicy, SentNotice
