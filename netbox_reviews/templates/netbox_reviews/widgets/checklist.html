@@ -1,7 +1,7 @@
 {% load i18n %}
 {% comment %}
 The policy form's checklist (forms.ChecklistWidget), drawn like a calendar
-event's tasks: a card of numbered rows with an Add button. Rows are saved in
+event's tasks: a card of rows with an Add button. Rows are saved in
 the order they are listed. Drag a row by the grip on its left edge to move it,
 or press Alt+Up / Alt+Down on the grip; the bin removes it. Enter in a row
 adds a new row below it instead of saving the form.
@@ -21,17 +21,12 @@ adds a new row below it instead of saving the form.
   </div>
 </div>
 <style>
-.reviews-checklist-rows { counter-reset: reviews-checklist; }
 .reviews-checklist-row {
-  position: relative; counter-increment: reviews-checklist;
-  display: grid; grid-template-columns: auto minmax(0, 1fr) 2.5rem;
-  gap: .5rem; align-items: center; padding: .75rem;
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 2.5rem;
+  gap: .5rem; align-items: center; padding: .75rem .75rem .75rem 1.25rem;
 }
 .reviews-checklist-row + .reviews-checklist-row { border-top: 1px solid var(--tblr-border-color); }
 .reviews-checklist-row > .btn { height: 2.5rem; padding: 0; }
-/* The row's number, counted in the order shown so that it follows moves. */
-.reviews-checklist-num { min-width: 1.25rem; text-align: end; }
-.reviews-checklist-num::before { content: counter(reviews-checklist) "."; }
 /* The grip: a small rounded bar on the row's left edge, clearer on hover and focus. */
 .reviews-checklist-handle {
   position: absolute; left: 0; top: 0; bottom: 0; width: .75rem;

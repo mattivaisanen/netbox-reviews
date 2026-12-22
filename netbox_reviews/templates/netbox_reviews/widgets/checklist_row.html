@@ -1,12 +1,11 @@
 {% load i18n %}
 {% comment %}
-One checklist row (forms.ChecklistWidget): a grip to move it, its number, the item's
-text and a remove button. Every row's text box is named after the field.
+One checklist row (forms.ChecklistWidget): a grip to move it, the item's text
+and a remove button. Every row's text box is named after the field.
 {% endcomment %}
 <div class="reviews-checklist-row">
   <span class="reviews-checklist-handle" tabindex="0"
         title="{% trans 'Drag to reorder (Alt+Up / Alt+Down)' %}" aria-label="{% trans 'Reorder' %}"></span>
-  <span class="reviews-checklist-num text-secondary"></span>
   <input type="text" name="{{ widget.name }}" value="{{ item }}" class="form-control" maxlength="200"
          placeholder="{% trans 'Checklist item' %}" aria-label="{% trans 'Checklist item' %}">
   <button type="button" class="btn btn-outline-danger btn-icon" data-reviews-checklist="remove" title="{% trans 'Remove row' %}">

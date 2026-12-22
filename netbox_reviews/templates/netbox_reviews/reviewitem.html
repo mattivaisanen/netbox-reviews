@@ -1,7 +1,6 @@
 {% extends 'generic/object.html' %}
 {% load helpers %}
 {% load plugins %}
-{% load form_helpers %}
 {% load i18n %}
 
 {% block breadcrumbs %}
@@ -87,7 +86,11 @@
               {% endfor %}
             </div>
             {% for error in form.decision.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-            {% render_field form.comment %}
+            {# The label sits above the box, in line with the buttons over it. #}
+            <label class="form-label mt-3" for="{{ form.comment.id_for_label }}">{{ form.comment.label }}</label>
+            {{ form.comment }}
+            <div class="form-text">{{ form.comment.help_text }}</div>
+            {% for error in form.comment.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
           </div>
           <div class="card-footer text-end">

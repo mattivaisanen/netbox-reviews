@@ -303,8 +303,7 @@ class DecisionRowForm(DecisionForm):
             choices=self.fields['decision'].choices,
         )
         self.fields['comment'].widget = forms.TextInput(
-            attrs={'class': 'form-control form-control-sm mt-1', 'placeholder': _('Comment (required)'),
-                   'aria-label': _('Comment')},
+            attrs={'class': 'form-control form-control-sm', 'aria-label': _('Comment')},
         )
 
 
