@@ -205,7 +205,7 @@ def reviewers_text(review):
     names = [str(person) for person in (review.reviewer, review.reviewer_group, review.owner) if person]
     if review.policy.reviewer_group and review.policy.reviewer_group != review.reviewer_group:
         names.append(str(review.policy.reviewer_group))
-    return ', '.join(names) or _('Anyone allowed to review')
+    return ', '.join(names) or _('All users with permission to review')
 
 
 def review_summary(review):
@@ -218,7 +218,7 @@ def review_summary(review):
         (_('Control reference'), policy.control_reference),
         (_('Object type'), policy.object_type.name if policy.object_type_id else ''),
         (_('Filter'), policy.filter or _('All objects of the type')),
-        (_('Bundle'), review.bundle_repr),
+        (_('Grouped by'), review.bundle_repr),
         (_('Objects'), review.items.count()),
         (_('Data as of'), review.data_as_of),
         (_('Reviewers'), reviewers_text(review)),
@@ -242,7 +242,7 @@ def review_outcome(review):
     """(label, count): what came of it."""
     counts = review.counts()
     rows = [(label, counts[value]) for value, label in DecisionChoices if value != DecisionChoices.PENDING]
-    rows.append((_('Deleted before decision'), counts['deleted']))
+    rows.append((_('Deleted before the decision'), counts['deleted']))
     rows.append((_('Pending'), counts['pending']))
     rows.append((_('Follow-ups open'), counts['follow_up_open']))
     return rows
@@ -286,7 +286,7 @@ def item_rows(review):
 def checklist_rows(review):
     """(header, rows): one column per checklist item, for Excel's Checklist sheet."""
     header = (_('Object'), *review.checklist)
-    labels = {'pass': _('Pass'), 'fail': _('Fail'), 'na': _('Does not apply')}
+    labels = {'pass': _('Pass'), 'fail': _('Fail'), 'na': _('Not applicable')}
     rows = []
     for item in review.items.order_by('object_repr', 'pk'):
         answers = {check['check']: labels.get(check['result'], check['result']) for check in item.checks}

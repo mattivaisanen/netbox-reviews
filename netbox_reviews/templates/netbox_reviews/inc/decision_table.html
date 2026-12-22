@@ -15,7 +15,7 @@ answers, decision and comment. Expects `rows` (forms.decision_rows()) and
             <th class="text-wrap">
               <div>{{ item }}</div>
               <button type="button" class="btn btn-sm btn-outline-secondary mt-1" data-pass-all="{{ forloop.counter0 }}"
-                      title="{% trans 'Choose Pass for every object that has no answer yet' %}">{% trans "Set Empty to Pass" %}</button>
+                      title="{% trans 'Select Pass for all checklist items that have no answer yet' %}">{% trans "Mark Unanswered as Pass" %}</button>
             </th>
           {% endfor %}
           <th>{% trans "Decision" %}</th>

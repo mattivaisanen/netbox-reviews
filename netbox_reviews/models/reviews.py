@@ -65,82 +65,91 @@ class ReviewPolicy(NetBoxModel):
     )
     filter = models.CharField(
         verbose_name=_('filter'), max_length=1000, blank=True,
-        help_text=_('A NetBox list filter, as in the address bar of an object list, e.g. '
-                    '<code>status=active&amp;role=firewall</code>. Empty: every object of the type.'),
+        help_text=_('The filter of an object list in NetBox, as shown in its address, for example '
+                    '<code>status=active&amp;role=firewall</code>. Leave blank to review all objects of the '
+                    'type.'),
     )
     bundle_by = models.CharField(
         verbose_name=_('one review per'), max_length=100, blank=True, default=BUNDLE_OBJECT,
-        help_text=_('How objects are bundled into reviews: all in one review, one review per value of a '
-                    'field (e.g. owner or site), or one review per object.'),
+        help_text=_('How objects are grouped into reviews: all objects in one review, one review for each '
+                    'value of a field (for example, owner or site), or one review for each object.'),
     )
     interval_days = models.PositiveIntegerField(
-        verbose_name=_('interval (days)'), help_text=_('Days between reviews.'),
+        verbose_name=_('interval (days)'), help_text=_('The number of days between reviews.'),
     )
     review_days = models.PositiveIntegerField(
         verbose_name=_('time to review (days)'), default=30,
-        help_text=_('Days reviewers have to finish a review once it opens.'),
+        help_text=_('The number of days that reviewers have to complete a review after it opens.'),
     )
     due_soon_days = models.PositiveIntegerField(
         verbose_name=_('due soon (days)'), default=14,
-        help_text=_('An object shows as "Due soon" this many days before it is due.'),
+        help_text=_('The status of an object changes to "Due soon" this number of days before the due date.'),
     )
     reminder_days = models.JSONField(
         verbose_name=_('reminders (days before due)'), default=default_reminder_days, blank=True,
-        help_text=_('Reviewers are reminded on each of these days before the due date, e.g. 14, 7, 3, 2, 1.'),
+        help_text=_('The reviewers receive a reminder on each of these days before the due date, for example '
+                    '14, 7, 3, 2, 1.'),
     )
     first_review_due = models.DateField(
         verbose_name=_('first review due'),
-        help_text=_('When objects never reviewed under this policy are due.'),
+        help_text=_('The due date for objects that have never been reviewed with this policy.'),
     )
     reviewer_group = models.ForeignKey(
         to='users.Group', verbose_name=_('reviewer group'), on_delete=models.SET_NULL, null=True, blank=True,
         db_constraint=False, related_name='+',
-        help_text=_("Members may review. The owner of the object, or of the review's bundle, may always review. "
-                    'Nobody set: anyone allowed to review.'),
+        help_text=_('Members of this group can review. The owner of the object or of the review can always '
+                    'review. If there is no group and no owner, all users with permission to review can do '
+                    'it.'),
     )
     escalation_group = models.ForeignKey(
         to='users.Group', verbose_name=_('escalation group'), on_delete=models.SET_NULL, null=True, blank=True,
         db_constraint=False, related_name='+',
-        help_text=_('Told about overdue reviews, completed reviews and follow-ups left open.'),
+        help_text=_('This group is notified about overdue reviews, completed reviews and follow-ups that are '
+                    'still open.'),
     )
     allow_bulk_approve = models.BooleanField(
-        verbose_name=_('allow approving several at once'), default=False,
-        help_text=_('Reviewers may approve ticked objects together, if no checklist item failed.'),
+        verbose_name=_('allow approving several objects at once'), default=False,
+        help_text=_('Reviewers can approve all selected objects at the same time, if no checklist item failed.'),
     )
     block_self_review = models.BooleanField(
-        verbose_name=_('no reviewing your own access'), default=False,
-        help_text=_("Refuse a decision on an account whose name is the reviewer's NetBox username."),
+        verbose_name=_('do not allow users to review their own access'), default=False,
+        help_text=_('A user cannot decide on an account if the account name is the same as their NetBox '
+                    'username.'),
     )
     follow_up_days = models.PositiveIntegerField(
         verbose_name=_('follow-up reminder (days)'), default=30,
-        help_text=_('Days after a review is completed before an open follow-up is reported.'),
+        help_text=_('The number of days after the review is completed. If a follow-up is still open then, it '
+                    'is reported.'),
     )
     retired_statuses = models.JSONField(
         verbose_name=_('retired statuses'), default=list, blank=True,
-        help_text=_('Statuses that close a Remove follow-up, e.g. decommissioning, offline.'),
+        help_text=_('When an object has one of these statuses, its follow-up for the decision Remove is '
+                    'closed. For example, decommissioning, offline.'),
     )
     columns = models.JSONField(
         verbose_name=_('columns'), default=list, blank=True,
-        help_text=_("The object's fields shown to reviewers and in reports, e.g. status, site, owner. "
-                    'Empty: a sensible default for the object type.'),
+        help_text=_('The object fields that are shown to reviewers and in reports, for example status, site, '
+                    'owner. Leave blank to use the default fields of the object type.'),
     )
     instructions = models.TextField(
         verbose_name=_('instructions'), blank=True,
-        help_text=_('How to review. Shown when reviewing. Markdown.'),
+        help_text=_('Instructions for the reviewers. They are shown during the review. Markdown is supported.'),
     )
     # The checklist items as plain texts, in order. A review keeps its own
     # copy (Review.checklist), so editing the list never changes old reviews.
     checklist = models.JSONField(
         verbose_name=_('checklist'), default=list, blank=True,
-        help_text=_('Items the reviewer answers one by one for each object.'),
+        help_text=_('The reviewer must answer these items for each object.'),
     )
     control_reference = models.CharField(
         verbose_name=_('control reference'), max_length=200, blank=True,
-        help_text=_('The control or requirement this policy implements, as your auditor names it. Shown in reports.'),
+        help_text=_('The control or requirement that this policy covers, as named by your auditor. It is '
+                    'shown in reports.'),
     )
     enabled = models.BooleanField(
         verbose_name=_('enabled'), default=True,
-        help_text=_('A disabled policy makes nothing due and opens no reviews. Its reviews are kept.'),
+        help_text=_('If the policy is disabled, no objects become due and no reviews open. Existing reviews '
+                    'are kept.'),
     )
 
     class Meta:
@@ -166,20 +175,20 @@ class ReviewPolicy(NetBoxModel):
         if model is not None and self.bundle_by not in (BUNDLE_ALL, BUNDLE_OBJECT):
             from ..bundles import bundle_fields
             if self.bundle_by not in dict(bundle_fields(model)):
-                raise ValidationError({'bundle_by': _('Not a field objects of this type can be bundled by.')})
+                raise ValidationError({'bundle_by': _('Objects of this type cannot be grouped by this field.')})
         # The REST API accepts any JSON in these, so check their shape.
         if not isinstance(self.checklist, list) or not all(
             isinstance(item, str) and item.strip() for item in self.checklist
         ):
-            raise ValidationError({'checklist': _('Give a list of non-empty texts.')})
+            raise ValidationError({'checklist': _('Enter a list of texts that are not empty.')})
         if not isinstance(self.reminder_days, list) or not all(
             isinstance(day, int) and day >= 0 for day in self.reminder_days
         ):
-            raise ValidationError({'reminder_days': _('Give a list of whole numbers of days.')})
+            raise ValidationError({'reminder_days': _('Enter a list of whole numbers of days.')})
         for name in ('columns', 'retired_statuses'):
             value = getattr(self, name)
             if value and not _is_text_list(value):
-                raise ValidationError({name: _('Give a list of names.')})
+                raise ValidationError({name: _('Enter a list of names.')})
 
     @property
     def interval(self):
@@ -215,14 +224,14 @@ class Review(NotificationsMixin, ChangeLoggedModel):
     # The bundle: '' when the policy reviews everything together, otherwise
     # "<content type id>:<object id>" of the value objects were bundled by
     # (or "<field>:none" for objects with the field empty).
-    bundle_key = models.CharField(verbose_name=_('bundle key'), max_length=100, blank=True)
+    bundle_key = models.CharField(verbose_name=_('group key'), max_length=100, blank=True)
     bundle_type = models.ForeignKey(
-        to='contenttypes.ContentType', verbose_name=_('bundle type'), on_delete=models.SET_NULL, null=True,
+        to='contenttypes.ContentType', verbose_name=_('grouping type'), on_delete=models.SET_NULL, null=True,
         blank=True, db_constraint=False, related_name='+',
     )
-    bundle_id = models.PositiveBigIntegerField(verbose_name=_('bundle ID'), null=True, blank=True)
+    bundle_id = models.PositiveBigIntegerField(verbose_name=_('group object ID'), null=True, blank=True)
     bundle = GenericForeignKey('bundle_type', 'bundle_id')
-    bundle_repr = models.CharField(verbose_name=_('bundle'), max_length=200, blank=True)
+    bundle_repr = models.CharField(verbose_name=_('grouped by'), max_length=200, blank=True)
     status = models.CharField(
         verbose_name=_('status'), max_length=20, choices=RoundStatusChoices, default=RoundStatusChoices.OPEN,
     )
@@ -248,7 +257,8 @@ class Review(NotificationsMixin, ChangeLoggedModel):
     owner = models.ForeignKey(
         to='users.Owner', verbose_name=_('owner'), on_delete=models.SET_NULL, null=True, blank=True,
         db_constraint=False, related_name='+',
-        help_text=_("The bundle's NetBox owner. Its users and groups may review."),
+        help_text=_('The NetBox owner of the objects in this review. The users and groups of the owner can '
+                    'review.'),
     )
     # Where the review came from when it was copied from another plugin,
     # e.g. "netbox_group_review.reviewcampaign:42".
@@ -433,9 +443,9 @@ class ReviewItem(ChangeLoggedModel):
             return '; '.join(f'{name}: {_("Fail")}' for name in self.failed_checks)
         passed = sum(1 for check in self.checks if check['result'] == CheckResultChoices.PASS)
         na = len(self.checks) - passed
-        text = _('{passed} of {total} pass').format(passed=passed, total=len(self.checks))
+        text = _('{passed} of {total} passed').format(passed=passed, total=len(self.checks))
         if na:
-            text += ', ' + _('does not apply: {count}').format(count=na)
+            text += ', ' + _('not applicable: {count}').format(count=na)
         return text
 
     def clean(self):
@@ -443,10 +453,11 @@ class ReviewItem(ChangeLoggedModel):
         if self.decision == DecisionChoices.PENDING:
             return
         if self.decision != DecisionChoices.APPROVE and not self.comment.strip():
-            raise ValidationError({'comment': _('Say what was corrected, found or why it should go.')})
+            raise ValidationError({'comment': _('Describe what was corrected, what the issue is, or why the '
+                                                'object should be removed.')})
         # A failed checklist item means the object was not fine as it was.
         if self.decision == DecisionChoices.APPROVE and self.failed_checks:
-            raise ValidationError({'decision': _('A checklist item failed: Approve is not possible.')})
+            raise ValidationError({'decision': _('You cannot select Approve because a checklist item failed.')})
 
 
 class ReviewEvent(models.Model):
@@ -478,4 +489,4 @@ class SentNotice(models.Model):
     sent_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
-        verbose_name = _('sent notice')
+        verbose_name = _('sent notification')

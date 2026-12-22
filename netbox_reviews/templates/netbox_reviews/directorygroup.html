@@ -57,7 +57,7 @@
   <div class="col col-md-12">
     <div class="card">
       <h2 class="card-header">{% trans "Reviews" %}</h2>
-      {% if review_table %}<div class="table-responsive">{% render_table review_table 'inc/table.html' %}</div>{% else %}<div class="card-body text-secondary">{% trans "Not under a review policy." %}</div>{% endif %}
+      {% if review_table %}<div class="table-responsive">{% render_table review_table 'inc/table.html' %}</div>{% else %}<div class="card-body text-secondary">{% trans "This group has no review policy." %}</div>{% endif %}
     </div>
     <div class="card">
       <h2 class="card-header">
@@ -76,7 +76,7 @@
         {% endif %}
       </h2>
       {% if not object.members_synced %}
-        <div class="card-body text-secondary">{% trans "Members are read for groups under a review policy. Choose a policy and run Sync Now on the source." %}</div>
+        <div class="card-body text-secondary">{% trans "Members are read only for groups with a review policy. Select a policy, and then click Sync Now on the page of the source." %}</div>
       {% else %}
         <div class="table-responsive">{% render_table member_table 'inc/table.html' %}</div>
       {% endif %}

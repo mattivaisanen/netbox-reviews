@@ -73,7 +73,7 @@ scripts:
 | Review completed | A review is completed. | The review |
 | Follow-up open | A follow-up is still open the policy's follow-up days after its review completed. | The review |
 | Source sync failed | A sync ends with errors. | The source |
-| Review policy filter broken | A policy's filter no longer works. Daily until fixed. | The policy |
+| Review policy filter not valid | A policy's filter no longer works. Daily until fixed. | The policy |
 
 Each is sent once per review (reminders once per reminder day). Under
 per-object policies Event Rules run for each object, while a reviewer gets

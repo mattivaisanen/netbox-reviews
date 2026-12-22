@@ -72,15 +72,17 @@ def _mark_reviewed(request):
     data.is_valid(raise_exception=True)
     policy = data.validated_data['policy']
     if not policy.per_object:
-        raise ValidationError({'policy': 'This policy reviews objects in bundles: decide in its open review.'})
+        raise ValidationError({'policy': (
+            'This policy reviews several objects together. Make the decision in the open review of the policy.'
+        )})
     model = policy.object_type.model_class()
     if model is None:
         raise ValidationError({'policy': 'The object type of this policy is not installed.'})
     obj = reports.visible(request.user, model).filter(pk=data.validated_data['object_id']).first()
     if obj is None or not covered_objects(policy).filter(pk=obj.pk).exists():
-        raise ValidationError({'object_id': 'This policy does not cover such an object.'})
+        raise ValidationError({'object_id': 'This policy does not apply to this object.'})
     if not can_review(request.user, policy, obj):
-        raise PermissionDenied('You may not review this object under this policy.')
+        raise PermissionDenied('You do not have permission to review this object with this policy.')
     try:
         item = record_review(
             policy, obj, request.user, data.validated_data['decision'], data.validated_data['comment'],
@@ -204,7 +206,7 @@ def _object(request):
         content_type = ContentType.objects.get_by_natural_key(app_label, model_name)
         object_id = int(request.query_params.get('object_id', ''))
     except (ValueError, ContentType.DoesNotExist):
-        raise ValidationError('Give object_type (app_label.model) and object_id.')
+        raise ValidationError('Enter object_type (app_label.model) and object_id.')
     model = content_type.model_class()
     obj = reports.visible(request.user, model).filter(pk=object_id).first() if model else None
     if obj is None:
@@ -219,7 +221,7 @@ class ReviewStatusView(APIView):
 
     @extend_schema(
         parameters=[
-            OpenApiParameter('object_type', str, required=True, description='For example dcim.device'),
+            OpenApiParameter('object_type', str, required=True, description='For example, dcim.device'),
             OpenApiParameter('object_id', int, required=True),
         ],
         responses=serializers.ReviewStatusSerializer(many=True),

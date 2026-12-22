@@ -49,11 +49,11 @@ class SyncResult:
 
     def __str__(self):
         text = (
-            f'{self.groups_added} groups added, {self.groups_updated} updated, {self.groups_missing} no longer '
-            f'in the source; {self.members_added} memberships added, {self.members_removed} removed'
+            f'Groups added: {self.groups_added}, updated: {self.groups_updated}, no longer in the source: '
+            f'{self.groups_missing}. Memberships added: {self.members_added}, removed: {self.members_removed}'
         )
         if self.errors:
-            text += f'; {len(self.errors)} errors'
+            text += f'. Errors: {len(self.errors)}'
         return text
 
 
@@ -234,7 +234,7 @@ def sync_source(source, groups=None, refresh=True):
                     logger.exception('Syncing members of %s failed', group)
                     result.errors.append(f'{group}: {error}')
     except JobTimeoutException:
-        result.errors.append('The sync took longer than the sync_timeout setting allows and was stopped.')
+        result.errors.append('The sync was stopped because it took longer than the sync_timeout setting allows.')
         _finish(source, result)
         raise
     except Exception as error:

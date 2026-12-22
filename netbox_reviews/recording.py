@@ -81,7 +81,7 @@ def _checks(checklist, answers):
     answers = list(answers or ())
     valid = {value for value, _label in CheckResultChoices}
     if len(answers) != len(checklist) or not set(answers) <= valid:
-        raise ValidationError({'checks': _('Answer every checklist item: {choices}.').format(
+        raise ValidationError({'checks': _('Answer all checklist items: {choices}.').format(
             choices=', '.join(sorted(valid)),
         )})
     return [{'check': point, 'result': answer} for point, answer in zip(checklist, answers)]
@@ -110,7 +110,7 @@ def decide(item, user, decision, comment='', checks=(), seen=None):
     if not can_decide(user, review, item):
         raise PermissionDenied(_('You are not a reviewer of this review.'))
     if decision not in DecisionChoices.DECIDED:
-        raise ValidationError({'decision': _('Choose a decision.')})
+        raise ValidationError({'decision': _('Select a decision.')})
     obj = item.object
     if review.policy.block_self_review and obj is not None and is_self_review(user, obj):
         raise ValidationError(_('You cannot review your own access ({name}).').format(name=item.object_repr))
@@ -118,8 +118,8 @@ def decide(item, user, decision, comment='', checks=(), seen=None):
     with transaction.atomic():
         item = ReviewItem.objects.select_for_update().get(pk=item.pk)
         if seen is not None and seen != item.version and item.decided_by_id != user.pk:
-            raise ValidationError(_('Decided by {name} a moment ago. The saved decision is shown.').format(
-                name=item.decided_by_name or _('someone'),
+            raise ValidationError(_('{name} already decided this object. The saved decision is shown.').format(
+                name=item.decided_by_name or _('another user'),
             ))
         changed = item.decision != DecisionChoices.PENDING
         previous = item.get_decision_display()
@@ -157,7 +157,7 @@ def complete_review(review, user, comment=''):
         raise PermissionDenied(_('You are not a reviewer of this review.'))
     pending = review.pending_items().count()
     if pending:
-        raise ValidationError(_('{count} objects still need a decision.').format(count=pending))
+        raise ValidationError(_('Objects that still need a decision: {count}.').format(count=pending))
     with transaction.atomic():
         review.snapshot()
         review.status = RoundStatusChoices.COMPLETED
@@ -181,7 +181,7 @@ def cancel_review(review, user, reason):
     if not review.is_open:
         raise ValidationError(_('This review is already closed.'))
     if not (reason or '').strip():
-        raise ValidationError({'reason': _('Say why the review is canceled.')})
+        raise ValidationError({'reason': _('Enter the reason for canceling the review.')})
     review.snapshot()
     review.status = RoundStatusChoices.CANCELLED
     review.closing_comment = reason.strip()
@@ -196,7 +196,7 @@ def close_follow_up(item, note, user=None, actor=None):
     if item.follow_up != FollowUpChoices.OPEN:
         raise ValidationError(_('This object has no open follow-up.'))
     if not (note or '').strip():
-        raise ValidationError({'note': _('Say what was done.')})
+        raise ValidationError({'note': _('Describe the action that was taken.')})
     item.snapshot()
     item.follow_up = FollowUpChoices.DONE
     item.follow_up_note = note.strip()[:500]
@@ -246,7 +246,7 @@ def record_review(policy, obj, user, decision, comment='', checks=()):
             review=review, policy=policy, object_type=ContentType.objects.get_for_model(obj), object_id=obj.pk,
             object_repr=str(obj)[:200], facts=facts_for(policy, obj),
         )
-        _event(review, EventActionChoices.OPENED, user, detail=_('Marked reviewed.'))
+        _event(review, EventActionChoices.OPENED, user, detail=_('The object was marked as reviewed.'))
         # The reviewer was checked by the caller against the policy and the object.
         item.snapshot()
         review.snapshot()

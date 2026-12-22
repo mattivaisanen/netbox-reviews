@@ -30,18 +30,19 @@ class Source(JobsMixin, NetBoxModel):
     """An outside system read on a schedule, e.g. one Active Directory domain."""
     name = models.CharField(
         verbose_name=_('name'), max_length=100, unique=True,
-        help_text=_("Must match the source's name under PLUGINS_CONFIG['netbox_reviews']['sources']."),
+        help_text=_("This must be the same as the name of the source in "
+                    "PLUGINS_CONFIG['netbox_reviews']['sources']."),
     )
-    kind = models.CharField(verbose_name=_('kind'), max_length=30, choices=SourceKindChoices,
+    kind = models.CharField(verbose_name=_('type'), max_length=30, choices=SourceKindChoices,
                             default=SourceKindChoices.AD)
     description = models.CharField(verbose_name=_('description'), max_length=200, blank=True)
     enabled = models.BooleanField(
         verbose_name=_('enabled'), default=True,
-        help_text=_('A disabled source is not synced. Its groups and reviews are kept.'),
+        help_text=_('If the source is disabled, it is not synced. Its groups and reviews are kept.'),
     )
     sync_interval = models.PositiveIntegerField(
         verbose_name=_('sync interval (minutes)'), default=1440,
-        help_text=_('Minutes between automatic syncs. 0: sync only by hand.'),
+        help_text=_('The number of minutes between automatic syncs. Enter 0 to sync only manually.'),
     )
     last_sync = models.DateTimeField(verbose_name=_('last sync'), null=True, blank=True)
     last_error = models.TextField(verbose_name=_('last error'), blank=True)
@@ -87,28 +88,31 @@ class DirectoryGroup(NetBoxModel):
     last_synced = models.DateTimeField(verbose_name=_('last synced'), null=True, blank=True)
     members_synced = models.DateTimeField(
         verbose_name=_('members synced'), null=True, blank=True,
-        help_text=_('When the members of this group were last read. Only groups under a policy are read.'),
+        help_text=_('The time when the members of this group were last read. Members are read only for '
+                    'groups with a review policy.'),
     )
     # Review settings, the only fields edited in NetBox.
     policy = models.ForeignKey(
         to='netbox_reviews.ReviewPolicy', verbose_name=_('review policy'), on_delete=models.SET_NULL, null=True,
         blank=True, related_name='directory_groups',
-        help_text=_("The policy its members are reviewed under. Empty: not reviewed, members not read."),
+        help_text=_('The policy for reviewing the members of the group. Leave blank if the group is not '
+                    'reviewed. Its members are then not read.'),
     )
     reviewer = models.ForeignKey(
         to=settings.AUTH_USER_MODEL, verbose_name=_('reviewer'), on_delete=models.SET_NULL,
         null=True, blank=True, db_constraint=False, related_name='+',
-        help_text=_('The person who reviews this group, usually its owner.'),
+        help_text=_('The person who reviews this group. This is usually the owner of the group.'),
     )
     reviewer_group = models.ForeignKey(
         to='users.Group', verbose_name=_('reviewer group'), on_delete=models.SET_NULL,
         null=True, blank=True, db_constraint=False, related_name='+',
-        help_text=_('Members of this NetBox group may also review.'),
+        help_text=_('Members of this NetBox group can also review.'),
     )
     # Cleared once a review of the group is completed: from then on the policy's interval counts.
     first_review_at = models.DateTimeField(
         verbose_name=_('first review opens'), null=True, blank=True,
-        help_text=_("When the group's first review opens. Leave blank to follow the policy's schedule."),
+        help_text=_('The time when the first review of the group opens. Leave blank to use the schedule of '
+                    'the policy.'),
     )
     comments = models.TextField(verbose_name=_('comments'), blank=True)
 
@@ -208,7 +212,7 @@ class DirectoryMembership(NetBoxModel):
     last_seen = models.DateTimeField(verbose_name=_('last seen'))
     removed_at = models.DateTimeField(
         verbose_name=_('removed'), null=True, blank=True,
-        help_text=_('When a sync first found the account no longer in the group.'),
+        help_text=_('The time when a sync first found that the account is no longer in the group.'),
     )
 
     class Meta:
@@ -264,4 +268,4 @@ class DirectoryMembership(NetBoxModel):
             group=self.group_id, account=self.account_id, removed_at__isnull=True,
         ).exists():
             return ''
-        return _('Removed from the group; confirmed by sync {date}.').format(date=_when(self.removed_at))
+        return _('Removed from the group. Confirmed by the sync {date}.').format(date=_when(self.removed_at))

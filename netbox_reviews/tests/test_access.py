@@ -127,8 +127,8 @@ class PolicyTests(TestCase):
     def test_broken_filter_is_shown(self):
         ReviewPolicy.objects.update(filter='region=gone')
         for name in ('status_report', 'audit_summary'):
-            self.assertContains(self.client.get(reverse(f'plugins:netbox_reviews:{name}')), 'no longer works')
-        self.assertContains(self.client.get(self.policy.get_absolute_url()), 'no longer works')
+            self.assertContains(self.client.get(reverse(f'plugins:netbox_reviews:{name}')), 'no longer valid')
+        self.assertContains(self.client.get(self.policy.get_absolute_url()), 'no longer valid')
 
     def test_moved_pages(self):
         for old, new in (

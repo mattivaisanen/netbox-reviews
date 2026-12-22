@@ -91,10 +91,11 @@ class SyncNowView(ConditionalLoginRequiredMixin, View):
         require(request, 'netbox_reviews.sync_source')
         source = get_object_or_404(Source.objects.restrict(request.user, 'view').restrict(request.user, 'sync'), pk=pk)
         if problems := connector_for(source).problems():
-            messages.error(request, _('The source is not set up: {problems}').format(problems=' '.join(problems)))
+            messages.error(request, _('The source is not set up correctly: '
+                                      '{problems}').format(problems=' '.join(problems)))
             return redirect(source.get_absolute_url())
         job = SourceSync.enqueue(instance=source, user=request.user)
-        messages.info(request, _('Sync started. The job page shows its progress.'))
+        messages.info(request, _('The sync was started. The job page shows its progress.'))
         return redirect(job.get_absolute_url())
 
 
@@ -117,7 +118,8 @@ class AddGroupsView(ConditionalLoginRequiredMixin, View):
         """The search and its results. `picked` are the external IDs to show ticked."""
         connector = connector_for(source)
         if problems := connector.problems():
-            messages.error(request, _('The source is not set up: {problems}').format(problems=' '.join(problems)))
+            messages.error(request, _('The source is not set up correctly: '
+                                      '{problems}').format(problems=' '.join(problems)))
             return redirect(source.get_absolute_url())
         search_form = forms.FindGroupsForm(request.GET or None)
         results, more = [], False
@@ -145,7 +147,7 @@ class AddGroupsView(ConditionalLoginRequiredMixin, View):
         source = self._source(request, pk)
         form = forms.AddGroupsForm(request.POST)
         if not form.is_valid():
-            messages.error(request, _('Check the review settings.'))
+            messages.error(request, _('Correct the review settings.'))
             return self._page(request, source, form, picked=request.POST.getlist('guid'))
         connector = connector_for(source)
         try:
@@ -172,9 +174,10 @@ class AddGroupsView(ConditionalLoginRequiredMixin, View):
         if not groups or data['policy'] is None:
             return
         if data['first_review_at'] is None:
-            messages.info(request, _('This policy does not review each group on its own, so it keeps its schedule.'))
+            messages.info(request, _('This policy does not review each group separately, so its schedule '
+                                     'does not change.'))
         elif not data['policy'].enabled:
-            messages.info(request, _('This policy is disabled. No review opens until it is enabled.'))
+            messages.info(request, _('This policy is disabled. No reviews open until you enable it.'))
         elif data['first_review'] == forms.FIRST_NOW:
             # Without the permission to open reviews, the background job opens them as the system.
             opened = []
@@ -190,8 +193,10 @@ class AddGroupsView(ConditionalLoginRequiredMixin, View):
                     'Opened {count} review.', 'Opened {count} reviews.', len(opened),
                 ).format(count=len(opened)))
             if len(opened) < len(groups):
-                messages.info(request, _('The other first reviews open in the background once the members are read.')
-                              if opened else _('The first review opens in the background once the members are read.'))
+                messages.info(request, _('The other first reviews open in the background after the members '
+                                         'are read.')
+                              if opened else _('The first review opens in the background after the members '
+                                               'are read.'))
 
 
 #
@@ -298,11 +303,12 @@ class StartGroupReviewView(ConditionalLoginRequiredMixin, View):
         require(request, 'netbox_reviews.add_review')
         group = get_object_or_404(DirectoryGroup.objects.restrict(request.user, 'view'), pk=pk)
         if group.policy is None or not allowed(request.user, 'view', group.policy):
-            messages.error(request, _('Put the group under a review policy first.'))
+            messages.error(request, _('Select a review policy for the group first.'))
             return redirect(group.get_absolute_url())
         result = sync_source(group.source, groups=[group])
         if result.errors:
-            messages.warning(request, _('Could not read the source; the last synced members are used. ({error})')
+            messages.warning(request, _('The source could not be read, so the members from the last sync are '
+                                        'used. ({error})')
                              .format(error='; '.join(result.errors)))
         try:
             review = open_review(group.policy, f'group:{group.pk}', user=request.user)
@@ -310,7 +316,7 @@ class StartGroupReviewView(ConditionalLoginRequiredMixin, View):
             messages.error(request, error_text(error))
             return redirect(group.get_absolute_url())
         review_opened(review)
-        messages.success(request, _('Review opened.'))
+        messages.success(request, _('The review was opened.'))
         return redirect(review.get_absolute_url())
 
 

@@ -47,7 +47,7 @@ def policy_problem(policy):
     if model is None:
         return _('The object type of this policy is not installed.')
     if policy.filter.strip() and (error := filter_error(model, policy.filter)):
-        return _('The filter no longer works, so no objects are reviewed. {error}').format(error=error)
+        return _('The filter is no longer valid, so no objects are reviewed. {error}').format(error=error)
     return None
 
 

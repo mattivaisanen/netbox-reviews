@@ -33,9 +33,9 @@ EVENT_TYPES = (
     (REVIEW_DUE, _('Review due soon'), 'info'),
     (REVIEW_OVERDUE, _('Review overdue'), 'warning'),
     (REVIEW_COMPLETED, _('Review completed'), 'success'),
-    (FOLLOW_UP_OPEN, _('Review follow-up open'), 'warning'),
+    (FOLLOW_UP_OPEN, _('Review follow-up still open'), 'warning'),
     (SOURCE_SYNC_FAILED, _('Source sync failed'), 'danger'),
-    (POLICY_PROBLEM, _('Review policy filter broken'), 'danger'),
+    (POLICY_PROBLEM, _('Review policy filter not valid'), 'danger'),
 )
 
 

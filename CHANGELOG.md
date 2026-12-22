@@ -72,8 +72,10 @@ Changed:
   headings that open on click; a heading opens by itself when something in it
   is set.
 - An empty list of review policies says what a policy is for.
-- The checklist answer *Not applicable* is now called *Does not apply*. The
-  stored value and the REST API value (`na`) are the same as before.
+- All texts are reviewed and use clear, standard English. *What was done* is
+  now *Action taken* and *By hand only* is *Manual only*. Stored values,
+  settings and API fields keep their names; column headings in exports and
+  label texts in the API follow the new texts.
 
 Fixed:
 
@@ -104,7 +106,7 @@ Changed:
   API it is `instructions`; `checklist` is now the list of checklist items.
 - Shorter labels, headings and empty-table text on the Review status and
   Audit summary pages. "Only what I may review" is now
-  "I can review".
+  "Reviews I can complete".
 
 Removed:
 

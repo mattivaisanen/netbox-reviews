@@ -9,17 +9,17 @@
 | Object type | What is reviewed: any NetBox or plugin model, or this plugin's directory memberships for access reviews. |
 | Filter | Which objects, as a NetBox list filter: filter the object list and copy the part of the address after `?`. Empty: all. |
 | One review per | How objects are grouped into reviews: *Owner* (the default where the type has one), another relation such as site or tenant, *Policy* (all objects in one review), or *Object* (each object reviewed on its own, as in 0.1). |
-| Interval | Days between reviews. |
+| Interval | The number of days between reviews. |
 | Days to review | How many days before the due date a review opens. |
 | First review due | Due date of the first reviews. |
 | Reminders | Days before the due date when reviewers get a reminder (`14, 7, 3, 2, 1`). |
 | Reviewer group | Who reviews when the bundle has no reviewer of its own. |
 | Escalation group | Told when a review is overdue or completed. |
-| Bulk approve | Allows deciding several objects of a review at once. With a checklist, each object still gets its own answers. |
+| Approve several at once | Allows deciding several objects of a review at once. With a checklist, each object still gets its own answers. |
 | Block self-review | A reviewer cannot decide about their own account or object. |
 | Follow-up days | Days to close a follow-up before it is reported as late. |
 | Retired statuses | Object statuses that count as removed, closing a *Remove* follow-up. |
-| Checklist | Items answered *Pass*, *Fail* or *Does not apply* for each object. |
+| Checklist | Items answered *Pass*, *Fail* or *Not applicable* for each object. |
 | Instructions, control reference | Shown to reviewers and printed on reports. |
 
 If a filter stops working, for example because the site it names got a new
@@ -62,8 +62,7 @@ The object's data is kept with the decision, without passwords and keys.
 It is shown to users who may view the object. The columns and the object's
 name are shown to everyone who may view the review.
 
-An object deleted during the review is reported as *Deleted before
-decision*.
+An object deleted during the review is reported as *Deleted before the decision*.
 
 ## Follow-ups
 

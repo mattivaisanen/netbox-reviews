@@ -240,7 +240,8 @@ class ContinueView(ReviewActionMixin, View):
         item = item or pending.first()
         if item is None:
             if review.is_open:
-                messages.success(request, _('Every object has a decision. Complete the review when you are done.'))
+                messages.success(request, _('All objects have a decision. Complete the review when you are '
+                                            'done.'))
             return redirect(review.get_absolute_url())
         return redirect(item.get_absolute_url())
 
@@ -284,7 +285,7 @@ class ReviewEditView(ReviewActionMixin, View):
                     review=review, actor_name=request.user.get_username(), action='reviewers',
                     detail='; '.join(changes),
                 )
-            messages.success(request, _('Review updated.'))
+            messages.success(request, _('The review was updated.'))
         return redirect(review.get_absolute_url())
 
 
@@ -334,7 +335,8 @@ class BulkApproveView(ReviewActionMixin, View):
             messages.success(request, ngettext(
                 'Approved {count} object.', 'Approved {count} objects.', done).format(count=done))
         if skipped:
-            messages.warning(request, _('Not approved: {names}').format(names=', '.join(skipped)[:1000]))
+            messages.warning(request, _('These objects were not approved: '
+                                        '{names}').format(names=', '.join(skipped)[:1000]))
         return redirect(self.return_url(request, review))
 
     @staticmethod
@@ -366,7 +368,8 @@ class BulkApproveView(ReviewActionMixin, View):
             messages.success(request, ngettext(
                 'Saved {count} decision.', 'Saved {count} decisions.', done).format(count=done))
         if failed:
-            messages.warning(request, _('Not saved: {names}').format(names=', '.join(failed)[:1000]))
+            messages.warning(request, _('These decisions were not saved: '
+                                        '{names}').format(names=', '.join(failed)[:1000]))
         return redirect(self.return_url(request, review))
 
 
@@ -388,7 +391,7 @@ class CompleteReviewView(ReviewActionMixin, View):
         if form.is_valid():
             try:
                 complete_review(review, request.user, form.cleaned_data['comment'])
-                messages.success(request, _('Review completed.'))
+                messages.success(request, _('The review was completed.'))
                 return redirect(review.get_absolute_url())
             except (ValidationError, PermissionDenied) as error:
                 messages.error(request, error_text(error))
@@ -414,7 +417,7 @@ class CancelReviewView(ReviewActionMixin, View):
         if form.is_valid():
             try:
                 cancel_review(review, request.user, form.cleaned_data['reason'])
-                messages.success(request, _('Review canceled.'))
+                messages.success(request, _('The review was canceled.'))
                 return redirect(review.get_absolute_url())
             except ValidationError as error:
                 messages.error(request, error_text(error))
@@ -512,7 +515,7 @@ class ReviewItemView(generic.ObjectView):
             except ValidationError as error:
                 messages.error(request, error_text(error))
                 return redirect(item.get_absolute_url())
-            messages.success(request, _('Saved: {name}, {decision}.').format(
+            messages.success(request, _('The decision for {name} was saved: {decision}.').format(
                 name=item.object_repr, decision=dict(DecisionChoices)[form.cleaned_data['decision']],
             ))
             if '_save' in request.POST:
@@ -544,7 +547,7 @@ class CloseFollowUpView(ConditionalLoginRequiredMixin, View):
         if form.is_valid():
             try:
                 close_follow_up(item, form.cleaned_data['note'], user=request.user)
-                messages.success(request, _('Follow-up closed.'))
+                messages.success(request, _('The follow-up was closed.'))
                 return redirect(item.get_absolute_url())
             except ValidationError as error:
                 messages.error(request, error_text(error))
@@ -632,8 +635,10 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
                 'Recorded {count} review.', 'Recorded {count} reviews.', done).format(count=done))
         if skipped:
             messages.warning(request, ngettext(
-                'Skipped {count} object: not covered by this policy, or you may not review it.',
-                'Skipped {count} objects: not covered by this policy, or you may not review them.',
+                'Skipped {count} object. The policy does not apply to it, or you do not have permission to '
+                'review it.',
+                'Skipped {count} objects. The policy does not apply to them, or you do not have permission '
+                'to review them.',
                 skipped,
             ).format(count=skipped))
         return redirect(safe_return_url(request, policy.get_absolute_url()))

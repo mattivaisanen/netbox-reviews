@@ -36,7 +36,7 @@
         <tr><th scope="row">{% trans "Last synced" %}</th><td>{{ object.last_synced|isodatetime|placeholder }}</td></tr>
       </table>
       <div class="card-footer text-secondary small">
-        {% trans "For Active Directory, last logon is lastLogonTimestamp, which can lag the real last logon by up to 14 days." %}
+        {% trans "In Active Directory, the last logon comes from lastLogonTimestamp. It can be up to 14 days older than the real last logon." %}
       </div>
     </div>
     {% include 'inc/panels/custom_fields.html' %}

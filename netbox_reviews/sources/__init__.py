@@ -67,13 +67,14 @@ class ADConnector(Connector):
 
         warnings = []
         if unencrypted(self.settings):
-            warnings.append('The connection is not encrypted: the bind password is sent as plain text. '
-                            'Use ldaps:// or turn on start_tls.')
+            warnings.append('The connection is not encrypted, so the password is sent as plain text. Use '
+                            'ldaps:// or enable start_tls.')
         if tls_unverified(self.settings):
-            warnings.append('tls_verify is off: the domain controller certificate is not checked.')
+            warnings.append('tls_verify is disabled, so the certificate of the domain controller is not '
+                            'checked.')
         if self.legacy_settings:
             warnings.append(
-                "Connection settings are read from PLUGINS_CONFIG['netbox_group_review']. Move them to "
+                "The connection settings are read from PLUGINS_CONFIG['netbox_group_review']. Move them to "
                 f"PLUGINS_CONFIG['netbox_reviews']['sources']['{self.source.name}']."
             )
         return warnings
@@ -109,6 +110,6 @@ def connector_for(source):
     connector_class = CONNECTORS.get(source.kind)
     if connector_class is None:
         connector = Connector(source)
-        connector.problems = lambda: [f'Unknown kind of source: {source.kind}.']
+        connector.problems = lambda: [f'Unknown source type: {source.kind}.']
         return connector
     return connector_class(source)
