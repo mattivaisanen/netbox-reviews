@@ -1,6 +1,6 @@
 """
 Notices: NetBox notifications (the bell, if the `notifications` setting is
-on) and NetBox events, so Event Rules can send e-mail or call webhooks.
+on) and NetBox events, so Event Rules can send email or call webhooks.
 
 Reviews are told about once per review, not once per object, so a review
 of 400 group members sends one message. Under one-object-per-review

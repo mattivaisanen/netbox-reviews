@@ -355,7 +355,7 @@ class Importer:
                 if self.dry_run:
                     continue
                 permission.object_types.add(self.types[new_name])
-                # "sync" on AD groups was Sync now; it is now an action on sources.
+                # "sync" on AD groups was Sync Now; it is now an action on sources.
                 if old_name == 'adgroup' and 'sync' in permission.actions:
                     permission.object_types.add(self.types.setdefault(
                         'source',

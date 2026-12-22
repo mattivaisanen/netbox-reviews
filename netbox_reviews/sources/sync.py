@@ -2,7 +2,7 @@
 Copies groups, members and membership dates from a source into NetBox.
 Read-only towards the source.
 
-- Groups are added one by one, found by name ("Add groups"). A directory
+- Groups are added one by one, found by name ("Add Groups"). A directory
   can hold thousands of groups; only the added ones are kept and synced.
 - Each sync re-reads the added groups by their external ID (renames,
   moves) and the members of those under a review policy.
@@ -107,7 +107,7 @@ def refresh_groups(connector, groups, result):
 
 def add_groups(source, entries, **settings):
     """
-    Add groups found on the "Add groups" page and read the members of those
+    Add groups found on the "Add Groups" page and read the members of those
     under a policy. `settings` are review settings for new groups (policy,
     reviewer, reviewer group). Returns (groups, SyncResult).
     """

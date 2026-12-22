@@ -234,7 +234,7 @@ def review_timeline(review):
         timing = _('on time') if not late else _('{days} days late').format(days=late)
         steps.append((f"{_('Completed')} ({timing})", review.completed_at, review.completed_by))
     elif review.status == RoundStatusChoices.CANCELLED:
-        steps.append((_('Cancelled'), review.last_updated, review.completed_by))
+        steps.append((_('Canceled'), review.last_updated, review.completed_by))
     return steps
 
 

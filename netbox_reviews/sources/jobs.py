@@ -3,7 +3,7 @@ Background syncs of sources, in NetBox's worker:
 
 - SourceSchedule runs every 15 minutes and starts a sync of each enabled
   source whose sync interval has passed;
-- SourceSync syncs one source, for the schedule or "Sync now".
+- SourceSync syncs one source, for the schedule or "Sync Now".
 """
 from netbox.jobs import JobRunner, system_job
 

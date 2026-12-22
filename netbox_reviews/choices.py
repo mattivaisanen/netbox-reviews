@@ -12,7 +12,7 @@ class DecisionChoices(ChoiceSet):
     REMOVE = 'remove'
 
     CHOICES = (
-        (PENDING, _('Pending'), 'gray'),
+        (PENDING, _('Pending'), 'yellow'),
         (APPROVE, _('Approve'), 'green'),
         (CORRECTED, _('Corrected'), 'blue'),
         (ISSUE, _('Issue found'), 'orange'),
@@ -62,7 +62,7 @@ class RoundStatusChoices(ChoiceSet):
     CHOICES = (
         (OPEN, _('Open'), 'blue'),
         (COMPLETED, _('Completed'), 'green'),
-        (CANCELLED, _('Cancelled'), 'gray'),
+        (CANCELLED, _('Canceled'), 'gray'),
     )
 
 
@@ -112,7 +112,7 @@ class EventActionChoices(ChoiceSet):
         (CHANGED, _('Decision changed')),
         (SCOPE, _('Scope changed')),
         (COMPLETED, _('Completed')),
-        (CANCELLED, _('Cancelled')),
+        (CANCELLED, _('Canceled')),
         (FOLLOW_UP_CLOSED, _('Follow-up closed')),
         (REVIEWERS, _('Reviewers changed')),
         (IMPORTED, _('Imported')),

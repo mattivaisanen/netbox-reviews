@@ -4,8 +4,8 @@ The plugin's pages. Importing this package registers the model views
 
 - policies.py: review policies, and opening a review by hand;
 - reviews.py: reviews with their tabs, deciding object by object, bulk
-  approve, completing, and "Mark reviewed";
+  approve, completing, and "Mark Reviewed";
 - reports.py: My Reviews, Review Status, Audit Summary and downloads;
-- sources.py: sources, Add groups, Sync now, and the directory data.
+- sources.py: sources, Add Groups, Sync Now, and the directory data.
 """
 from . import policies, reports, reviews, sources  # noqa: F401

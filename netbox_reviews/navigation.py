@@ -25,7 +25,7 @@ menu = PluginMenu(
             ),
             PluginMenuItem(
                 link='plugins:netbox_reviews:reviewitem_list',
-                link_text=_('Decisions'),
+                link_text=_('Review Objects'),
                 permissions=['netbox_reviews.view_reviewitem'],
             ),
             PluginMenuItem(
@@ -54,20 +54,20 @@ menu = PluginMenu(
                 permissions=['netbox_reviews.view_source'],
             ),
         )),
-        (_('Source data'), (
+        (_('Source Data'), (
             PluginMenuItem(
                 link='plugins:netbox_reviews:directorygroup_list',
-                link_text=_('Groups'),
+                link_text=_('Directory Groups'),
                 permissions=['netbox_reviews.view_directorygroup'],
             ),
             PluginMenuItem(
                 link='plugins:netbox_reviews:directoryaccount_list',
-                link_text=_('Accounts'),
+                link_text=_('Directory Accounts'),
                 permissions=['netbox_reviews.view_directoryaccount'],
             ),
             PluginMenuItem(
                 link='plugins:netbox_reviews:directorymembership_list',
-                link_text=_('Memberships'),
+                link_text=_('Group Memberships'),
                 permissions=['netbox_reviews.view_directorymembership'],
             ),
         )),

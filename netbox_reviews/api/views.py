@@ -181,7 +181,7 @@ class DirectoryGroupViewSet(NetBoxModelViewSet):
     queryset = DirectoryGroup.objects.select_related('source', 'policy', 'reviewer', 'reviewer_group')
     serializer_class = serializers.DirectoryGroupSerializer
     filterset_class = filtersets.DirectoryGroupFilterSet
-    # Groups are added from the source's Add groups page.
+    # Groups are added from the source's Add Groups page.
     http_method_names = ['get', 'patch', 'put', 'delete', 'head', 'options']
 
 

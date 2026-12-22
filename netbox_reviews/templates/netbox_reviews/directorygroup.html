@@ -8,7 +8,7 @@
   {% if perms.netbox_reviews.add_review and object.policy and not open_review %}
     <form action="{% url 'plugins:netbox_reviews:directorygroup_start_review' pk=object.pk %}" method="post" class="d-inline">
       {% csrf_token %}
-      <button type="submit" class="btn btn-primary"><i class="mdi mdi-account-check-outline" aria-hidden="true"></i> {% trans "Start review" %}</button>
+      <button type="submit" class="btn btn-primary"><i class="mdi mdi-account-check-outline" aria-hidden="true"></i> {% trans "Start Review" %}</button>
     </form>
   {% endif %}
 {% endblock %}
@@ -73,7 +73,7 @@
         {% endif %}
       </h2>
       {% if not object.members_synced %}
-        <div class="card-body text-secondary">{% trans "Members are read for groups under a review policy. Choose a policy and run Sync now on the source." %}</div>
+        <div class="card-body text-secondary">{% trans "Members are read for groups under a review policy. Choose a policy and run Sync Now on the source." %}</div>
       {% else %}
         <div class="table-responsive">{% render_table member_table 'inc/table.html' %}</div>
       {% endif %}

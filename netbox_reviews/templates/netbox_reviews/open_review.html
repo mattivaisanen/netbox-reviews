@@ -1,6 +1,6 @@
 {% extends 'netbox_reviews/form_page.html' %}
 {% load i18n %}
-{% block title %}{% blocktrans with name=object %}Open a review: {{ name }}{% endblocktrans %}{% endblock %}
+{% block title %}{% blocktrans with name=object %}Open a Review: {{ name }}{% endblocktrans %}{% endblock %}
 {% block intro %}
   {% if not bundles %}
     <div class="alert alert-info">{% trans "Every bundle of this policy already has an open review, or the policy covers no objects." %}</div>
@@ -8,4 +8,4 @@
     <p class="text-secondary">{% trans "The objects in the bundle, their data, the checklist and the reviewers are copied into the review now. Objects added later are picked up by the next review." %}</p>
   {% endif %}
 {% endblock %}
-{% block submit %}{% trans "Open review" %}{% endblock %}
+{% block submit %}{% trans "Open Review" %}{% endblock %}

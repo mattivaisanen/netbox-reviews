@@ -5,7 +5,7 @@ A policy's `bundle_by` decides which objects are reviewed together:
 
 - '' (BUNDLE_ALL): every object the policy covers, in one review;
 - 'object' (BUNDLE_OBJECT): one object per review, recorded at once with
-  "Mark reviewed" (the plugin's behaviour before reviews had rounds);
+  "Mark Reviewed" (the plugin's behaviour before reviews had rounds);
 - a foreign key name, e.g. 'site', 'owner' or 'group': one review per
   value of that field. Objects with the field empty share one review.
 
@@ -89,9 +89,13 @@ def bundle_keys(policy):
 
 
 def objects_in_bundle(policy, key):
-    """The objects the policy covers in one bundle (a queryset, or None if the type is gone)."""
+    """
+    The objects the policy covers in one bundle (a queryset, or None if the
+    type is gone). The key alone names the bundle: an open review keeps its
+    key when the policy's bundle_by changes.
+    """
     covered = covered_objects(policy)
-    if covered is None or policy.bundle_by == BUNDLE_ALL:
+    if covered is None or not key:
         return covered
     field, _sep, value = key.partition(':')
     if field == BUNDLE_OBJECT:
@@ -242,7 +246,10 @@ def _add_items(review, objects, content_type):
 
 
 def new_objects(review):
-    """Objects now in the review's bundle that are not in the review (its list is fixed when it opens)."""
+    """Objects now in the review's bundle that are not in the review (its list is fixed when it opens).
+    None when the policy now covers another object type, or the type is gone."""
+    if review.items.exclude(object_type=review.policy.object_type).exists():
+        return None
     objects = objects_in_bundle(review.policy, review.bundle_key)
     if objects is None:
         return None

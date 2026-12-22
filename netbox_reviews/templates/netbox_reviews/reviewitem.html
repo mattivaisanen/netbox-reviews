@@ -91,9 +91,9 @@
             {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
           </div>
           <div class="card-footer text-end">
-            <a href="{{ review.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Back to review" %}</a>
+            <a href="{{ review.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Back to Review" %}</a>
             <button type="submit" name="_save" class="btn btn-outline-primary">{% trans "Save" %}</button>
-            <button type="submit" name="_next" class="btn btn-primary"><i class="mdi mdi-skip-next" aria-hidden="true"></i> {% trans "Submit and next" %}</button>
+            <button type="submit" name="_next" class="btn btn-primary"><i class="mdi mdi-skip-next" aria-hidden="true"></i> {% trans "Submit and Next" %}</button>
           </div>
         </div>
       </form>
@@ -129,14 +129,14 @@
         </table>
         {% if can_close_follow_up %}
           <div class="card-footer text-end">
-            <a href="{% url 'plugins:netbox_reviews:reviewitem_close_follow_up' pk=object.pk %}" class="btn btn-sm btn-outline-primary">{% trans "Close follow-up" %}</a>
+            <a href="{% url 'plugins:netbox_reviews:reviewitem_close_follow_up' pk=object.pk %}" class="btn btn-sm btn-outline-primary">{% trans "Close Follow-up" %}</a>
           </div>
         {% endif %}
       </div>
     {% endif %}
     {% if show_data %}
       <div class="card">
-        <h2 class="card-header">{% trans "Object data when decided" %}</h2>
+        <h2 class="card-header">{% trans "Object Data When Decided" %}</h2>
         <div class="card-body"><pre class="change-data">{{ object.object_data|json }}</pre></div>
       </div>
     {% endif %}

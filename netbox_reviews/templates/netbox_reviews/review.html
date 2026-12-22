@@ -12,7 +12,7 @@
     {% if can_decide %}
       <form method="post" action="{% url 'plugins:netbox_reviews:review_add_objects' pk=object.pk %}">
         {% csrf_token %}
-        <button type="submit" class="btn btn-sm btn-primary"><i class="mdi mdi-plus" aria-hidden="true"></i> {% trans "Add them" %}</button>
+        <button type="submit" class="btn btn-sm btn-primary"><i class="mdi mdi-plus" aria-hidden="true"></i> {% trans "Add Them" %}</button>
       </form>
     {% endif %}
   </div>
@@ -42,7 +42,7 @@
     </div>
     {% if object.closing_comment %}
       <div class="card">
-        <h2 class="card-header">{% trans "Closing comment" %}</h2>
+        <h2 class="card-header">{% trans "Closing Comment" %}</h2>
         <div class="card-body">{{ object.closing_comment|linebreaksbr }}</div>
       </div>
     {% endif %}

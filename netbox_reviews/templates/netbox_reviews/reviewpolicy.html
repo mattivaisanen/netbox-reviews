@@ -7,7 +7,7 @@
 {% block extra_controls %}
   {% if can_open %}
     <a href="{% url 'plugins:netbox_reviews:reviewpolicy_open_review' pk=object.pk %}" class="btn btn-primary">
-      <i class="mdi mdi-clipboard-plus-outline" aria-hidden="true"></i> {% trans "Open review" %}
+      <i class="mdi mdi-clipboard-plus-outline" aria-hidden="true"></i> {% trans "Open Review" %}
     </a>
   {% endif %}
 {% endblock %}
@@ -58,7 +58,7 @@
     </div>
     {% if open_count %}
       <div class="card">
-        <h2 class="card-header">{% trans "Open reviews" %}</h2>
+        <h2 class="card-header">{% trans "Open Reviews" %}</h2>
         <div class="table-responsive">{% render_table open_table 'inc/table.html' %}</div>
       </div>
     {% endif %}

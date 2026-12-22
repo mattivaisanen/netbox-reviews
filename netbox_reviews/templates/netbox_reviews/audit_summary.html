@@ -13,23 +13,23 @@
 {% block controls %}
   <div class="btn-list d-print-none">
     <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="mdi mdi-printer"></i> {% trans "Print" %}</button>
-    {% if excel %}<a href="{% querystring export='xlsx' %}" class="btn btn-outline-primary"><i class="mdi mdi-microsoft-excel"></i> Excel</a>{% endif %}
-    <a href="{% querystring export='csv' %}" class="btn btn-outline-primary"><i class="mdi mdi-file-delimited-outline"></i> CSV</a>
-    <a href="{% querystring export='pack' %}" class="btn btn-primary"><i class="mdi mdi-folder-zip-outline"></i> {% trans "Audit pack" %}</a>
+    {% if excel %}<a href="{% querystring export='xlsx' %}" class="btn btn-outline-secondary"><i class="mdi mdi-download"></i> {% trans "Export Excel" %}</a>{% endif %}
+    <a href="{% querystring export='csv' %}" class="btn btn-outline-secondary"><i class="mdi mdi-download"></i> {% trans "Export CSV" %}</a>
+    <a href="{% querystring export='pack' %}" class="btn btn-outline-secondary"><i class="mdi mdi-download"></i> {% trans "Export Audit Pack" %}</a>
   </div>
 {% endblock %}
 
 {% block content %}
 <form method="get" class="card mb-3 d-print-none">
   <div class="card-body">
-    <div class="row g-3 align-items-end">
+    <div class="row g-2 align-items-end">
       <div class="col-md-3">{% include 'netbox_reviews/inc/filter_field.html' with field=form.after %}</div>
       <div class="col-md-3">{% include 'netbox_reviews/inc/filter_field.html' with field=form.before %}</div>
       <div class="col-md-2">{% include 'netbox_reviews/inc/filter_field.html' with field=form.control %}</div>
       <div class="col-md-2">{% include 'netbox_reviews/inc/filter_field.html' with field=form.source %}</div>
-      <div class="col-md-auto ms-auto btn-list">
-        <a href="{{ request.path }}" class="btn btn-outline-danger"><i class="mdi mdi-backspace" aria-hidden="true"></i> {% trans "Reset" %}</a>
-        <button type="submit" class="btn btn-primary"><i class="mdi mdi-magnify" aria-hidden="true"></i> {% trans "Search" %}</button>
+      <div class="col-auto btn-list">
+        <button type="submit" class="btn btn-primary">{% trans "Filter" %}</button>
+        <a href="{{ request.path }}" class="btn btn-outline-secondary">{% trans "Clear" %}</a>
       </div>
     </div>
   </div>
@@ -87,7 +87,7 @@
 </div>
 
 <div class="card mb-3">
-  <h2 class="card-header">{% trans "Status of each policy today" %}</h2>
+  <h2 class="card-header">{% trans "Status of Each Policy Today" %}</h2>
   <table class="table table-hover">
     <thead>
       <tr>

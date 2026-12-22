@@ -55,14 +55,14 @@ can read what the plugin needs.
 | `base_dn` | | Where groups are searched for; one DN or a list. |
 | `group_filter` | `(objectClass=group)` | Only matching objects can be added as groups. |
 | `user_base_dn` | `base_dn` | Where member accounts are looked up. |
-| `search_limit` | `50` | Most groups shown for one search on Add groups. |
+| `search_limit` | `50` | Most groups shown for one search on Add Groups. |
 
 The source's page lists missing or unsafe settings, such as an unencrypted
 connection.
 
 ## Event Rules
 
-Event types for **Operations → Event Rules**, for e-mail, webhooks or
+Event types for **Operations → Event Rules**, for email, webhooks or
 scripts:
 
 | Event type | When | Object |

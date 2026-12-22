@@ -20,7 +20,7 @@ tells the reviewers, who go through the list and decide about each item.
 - **Access reviews** read groups and members from Active Directory. The
   plugin never changes the directory.
 - **Notices** in NetBox when a review opens, is due soon or is late, also
-  for e-mail and webhooks through Event Rules.
+  for email and webhooks through Event Rules.
 - **Reports** for auditors: printable, CSV, Excel, or everything from a
   period in one ZIP.
 - **REST API** and a dashboard widget.

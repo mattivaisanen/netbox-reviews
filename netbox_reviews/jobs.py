@@ -36,7 +36,10 @@ def check_scope():
     filter. They stay in the review; deleted ones need no decision."""
     flagged = 0
     for policy in ReviewPolicy.objects.filter(reviews__status=RoundStatusChoices.OPEN).distinct():
-        items = ReviewItem.objects.filter(review__policy=policy, review__status=RoundStatusChoices.OPEN)
+        # Items of another type were added before the policy's object type was changed.
+        items = ReviewItem.objects.filter(
+            review__policy=policy, review__status=RoundStatusChoices.OPEN, object_type=policy.object_type,
+        )
         covered = covered_objects(policy)
         model = policy.object_type.model_class()
         # A broken filter says nothing about what is in scope.

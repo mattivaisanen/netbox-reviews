@@ -3,7 +3,7 @@ Sources: outside systems the plugin reads on a schedule and never writes.
 
 Each kind of source is a connector class registered in CONNECTORS. A
 connector reads groups and their members; everything else (the sync into
-the directory tables, the Add groups page, Sync now, follow-up checks)
+the directory tables, the Add Groups page, Sync Now, follow-up checks)
 is shared, so a new kind of source needs only a connector:
 
     class MyConnector(Connector):
