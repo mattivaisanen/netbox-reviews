@@ -90,9 +90,9 @@ class DayListField(TextListField):
         try:
             days = sorted({int(item) for item in items}, reverse=True)
         except ValueError:
-            raise forms.ValidationError(_('Give whole numbers of days, separated by commas.'))
+            raise forms.ValidationError(_('Enter whole numbers of days, separated by commas.'))
         if any(day < 0 for day in days):
-            raise forms.ValidationError(_('Days cannot be negative.'))
+            raise forms.ValidationError(_('The number of days cannot be negative.'))
         return days
 
 
@@ -108,29 +108,31 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
     )
     bundle_by = forms.ChoiceField(
         label=_('One review per'), required=False,
-        help_text=_('How objects are bundled into reviews. Each review has its own reviewers and due date.'),
+        help_text=_('How objects are grouped into reviews. Each review has its own reviewers and due date.'),
     )
     reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
     escalation_group = DynamicModelChoiceField(
         queryset=Group.objects.all(), required=False, label=_('Escalation group'),
-        help_text=_('Told about overdue reviews, completed reviews and follow-ups left open.'),
+        help_text=_('This group is notified about overdue reviews, completed reviews and follow-ups that are '
+                    'still open.'),
     )
     reminder_days = DayListField(
         label=_('Reminders (days before due)'), required=False, initial='14, 7, 3, 2, 1',
-        help_text=_('Reviewers are reminded on each of these days while objects are left to decide.'),
+        help_text=_('The reviewers receive a reminder on each of these days if objects still need a decision.'),
     )
     columns = TextListField(
         label=_('Columns'), required=False,
-        help_text=_("Field names of the object shown to reviewers and in reports, e.g. <code>status, site, "
-                    "owner</code>. Empty: a default for the object type."),
+        help_text=_('The object fields that are shown to reviewers and in reports, for example <code>status, '
+                    'site, owner</code>. Leave blank to use the default fields of the object type.'),
     )
     retired_statuses = TextListField(
         label=_('Retired statuses'), required=False,
-        help_text=_('Status values that close a Remove follow-up, e.g. <code>decommissioning, offline</code>.'),
+        help_text=_('When an object has one of these statuses, its follow-up for the decision Remove is '
+                    'closed. For example, <code>decommissioning, offline</code>.'),
     )
     checklist = ChecklistField(
         label=_('Checklist'), required=False,
-        help_text=_('The reviewer answers each item with Pass, Fail or Does not apply.'),
+        help_text=_('The reviewer must answer each item with Pass, Fail or Not applicable.'),
     )
     instructions = CommentField(label=_('Instructions'), required=False)
 
@@ -140,7 +142,7 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
         FieldSet('reviewer_group', 'checklist', name=_('Review')),
         FoldedFieldSet(
             'description', 'control_reference', 'enabled', 'columns', 'instructions', 'tags',
-            name=_('More About the Policy'),
+            name=_('Additional Information'),
         ),
         FoldedFieldSet(
             'review_days', 'due_soon_days', 'reminder_days', 'escalation_group', 'allow_bulk_approve',
@@ -165,12 +167,12 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
         model = self._chosen_model()
         if model is None:
             self.fields['bundle_by'].choices = [
-                (BUNDLE_OBJECT, _('Object (each object on its own)')), (BUNDLE_ALL, _('Policy (all objects together)')),
+                (BUNDLE_OBJECT, _('Object (each object separately)')), (BUNDLE_ALL, _('Policy (all objects together)')),
             ]
             # Disabled fields are not sent when the form is redrawn, so the
             # object type picked then gets its own default below.
             self.fields['bundle_by'].widget.attrs['disabled'] = True
-            self.fields['bundle_by'].help_text = _('Pick an object type first.')
+            self.fields['bundle_by'].help_text = _('Select an object type first.')
             return
         self.fields['bundle_by'].choices = bundle_choices(model)
         if not self.instance.pk and not self.is_bound:
@@ -215,7 +217,7 @@ class ReviewPolicyBulkEditForm(NetBoxModelBulkEditForm):
     escalation_group = DynamicModelChoiceField(
         queryset=Group.objects.all(), required=False, label=_('Escalation group'),
     )
-    allow_bulk_approve = forms.NullBooleanField(required=False, label=_('Allow approving several at once'),
+    allow_bulk_approve = forms.NullBooleanField(required=False, label=_('Allow approving several objects at once'),
                                                 widget=YES_NO)
 
     fieldsets = (FieldSet(
@@ -234,7 +236,8 @@ class OpenReviewForm(forms.Form):
     bundle = forms.ChoiceField(label=_('Objects'))
     due_date = forms.DateField(label=_('Due date'), widget=DatePicker())
     name = forms.CharField(label=_('Name'), max_length=200, required=False,
-                           help_text=_('Empty: the policy and bundle name with the month.'))
+                           help_text=_('Leave blank to use the name of the policy and the reviewed objects, '
+                                       'with the month.'))
 
     def __init__(self, bundles, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -258,7 +261,7 @@ class DecisionForm(forms.Form):
     )
     comment = forms.CharField(
         widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Comment'),
-        help_text=_('Required unless the decision is Approve.'),
+        help_text=_('A comment is required for all decisions except Approve.'),
     )
     version = forms.CharField(widget=forms.HiddenInput(), required=False)
 
@@ -285,10 +288,11 @@ class DecisionForm(forms.Form):
         data = super().clean()
         decision = data.get('decision')
         if decision and decision != DecisionChoices.APPROVE and not (data.get('comment') or '').strip():
-            self.add_error('comment', _('Say what was corrected, found or why it should go.'))
+            self.add_error('comment', _('Describe what was corrected, what the issue is, or why the object '
+                                        'should be removed.'))
         failed = any(data.get(name) == CheckResultChoices.FAIL for name in self.check_names)
         if decision == DecisionChoices.APPROVE and failed:
-            self.add_error('decision', _('A checklist item failed: Approve is not possible.'))
+            self.add_error('decision', _('You cannot select Approve because a checklist item failed.'))
         return data
 
 
@@ -322,7 +326,7 @@ def decision_rows(checklist, objects, prefix, data=None, initial=None):
 class CompleteReviewForm(forms.Form):
     comment = forms.CharField(
         widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Closing comment'),
-        help_text=_('Shown in the report, e.g. what was agreed with the owner.'),
+        help_text=_('This comment is shown in the report. For example, describe what you agreed with the owner.'),
     )
 
 
@@ -332,8 +336,8 @@ class CancelReviewForm(forms.Form):
 
 class FollowUpForm(forms.Form):
     note = forms.CharField(
-        max_length=500, label=_('What was done'),
-        help_text=_('e.g. "Removed from the group, ticket 1234".'),
+        max_length=500, label=_('Action taken'),
+        help_text=_('For example, "Removed from the group, ticket 1234".'),
     )
 
 
@@ -348,8 +352,9 @@ class ReviewFilterForm(NetBoxModelFilterSetForm):
     policy_id = DynamicModelMultipleChoiceField(queryset=ReviewPolicy.objects.all(), required=False, label=_('Policy'))
     status = forms.MultipleChoiceField(choices=RoundStatusChoices, required=False, label=_('Status'))
     bundled = forms.NullBooleanField(
-        required=False, label=_('Bundled'), widget=YES_NO,
-        help_text=_('No: only the one-object reviews made by "Mark Reviewed".'),
+        required=False, label=_('Grouped'), widget=YES_NO,
+        help_text=_('Select No to see only the reviews of single objects that were created with "Mark '
+                    'Reviewed".'),
     )
     reviewer_id = DynamicModelMultipleChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
     reviewer_group_id = DynamicModelMultipleChoiceField(
@@ -403,7 +408,7 @@ class MarkReviewedForm(forms.Form):
     )
     comment = forms.CharField(
         widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Comment'),
-        help_text=_('Required unless the decision is Approve.'),
+        help_text=_('A comment is required for all decisions except Approve.'),
     )
 
     def __init__(self, model, user, *args, **kwargs):
@@ -461,10 +466,11 @@ class MarkReviewedForm(forms.Form):
             return data
         decision = data.get('decision')
         if decision != DecisionChoices.APPROVE and not (data.get('comment') or '').strip():
-            self.add_error('comment', _('Say what was corrected, found or why it should go.'))
+            self.add_error('comment', _('Describe what was corrected, what the issue is, or why the object '
+                                        'should be removed.'))
         failed = any(data.get(name) == CheckResultChoices.FAIL for name in self.check_names)
         if decision == DecisionChoices.APPROVE and failed:
-            self.add_error('decision', _('A checklist item failed: Approve is not possible.'))
+            self.add_error('decision', _('You cannot select Approve because a checklist item failed.'))
         return data
 
 
@@ -472,7 +478,7 @@ class StatusFilterForm(forms.Form):
     """Filters of the Review Status report."""
     policy_id = forms.ModelMultipleChoiceField(queryset=ReviewPolicy.objects.none(), required=False, label=_('Policy'))
     status = forms.MultipleChoiceField(choices=ReviewStatusChoices, required=False, label=_('Status'))
-    mine = forms.BooleanField(required=False, label=_('I can review'))
+    mine = forms.BooleanField(required=False, label=_('Reviews I can complete'))
 
     def __init__(self, user, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -483,7 +489,7 @@ class AuditPeriodForm(forms.Form):
     after = forms.DateField(required=False, label=_('From'), widget=DatePicker())
     before = forms.DateField(required=False, label=_('Until'), widget=DatePicker())
     control = forms.CharField(required=False, label=_('Control'),
-                              help_text=_("Part of the policies' control reference, e.g. 5.18."))
+                              help_text=_('Part of the control reference of the policy, for example 5.18.'))
     source = forms.ModelChoiceField(queryset=Source.objects.none(), required=False, label=_('Source'))
 
     def __init__(self, user, *args, **kwargs):
@@ -510,7 +516,7 @@ class SourceForm(NetBoxModelForm):
 class SourceFilterForm(NetBoxModelFilterSetForm):
     model = Source
     fieldsets = (FieldSet('q', 'filter_id', 'tag', 'kind', 'enabled'),)
-    kind = forms.MultipleChoiceField(choices=SourceKindChoices, required=False, label=_('Kind'))
+    kind = forms.MultipleChoiceField(choices=SourceKindChoices, required=False, label=_('Type'))
     enabled = forms.NullBooleanField(required=False, label=_('Enabled'), widget=YES_NO)
     tag = TagFilterField(model)
 
@@ -519,7 +525,8 @@ class DirectoryGroupForm(NetBoxModelForm):
     """Only the review settings are edited; the rest comes from the source."""
     policy = forms.ModelChoiceField(
         queryset=ReviewPolicy.objects.none(), required=False, label=_('Review policy'),
-        help_text=_('The policy its members are reviewed under. Empty: not reviewed.'),
+        help_text=_('The policy for reviewing the members of the group. Leave blank if the group is not '
+                    'reviewed.'),
     )
     reviewer = DynamicModelChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
     reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
@@ -584,7 +591,7 @@ class FindGroupsForm(forms.Form):
     """The search box of the "Add Groups" page."""
     q = forms.CharField(
         min_length=2, max_length=100, label=_('Group name'),
-        help_text=_('Part of the group name or description. Searches the whole directory.'),
+        help_text=_('Enter a part of the group name or description. The whole directory is searched.'),
     )
 
 
@@ -596,11 +603,12 @@ class AddGroupsForm(forms.Form):
     """Review settings given to the groups added from a source."""
     policy = forms.ModelChoiceField(
         queryset=ReviewPolicy.objects.none(), required=False, label=_('Review policy'),
-        help_text=_('The policy the groups are reviewed under. Empty: added, but not reviewed.'),
+        help_text=_('The policy for reviewing the groups. If you leave this blank, the groups are added but '
+                    'not reviewed.'),
     )
     first_review = forms.ChoiceField(
         choices=((FIRST_NOW, _('Now')), (FIRST_LATER, _('At a set time'))), initial=FIRST_NOW,
-        label=_('First review'), help_text=_('Later reviews follow the interval of the policy.'),
+        label=_('First review'), help_text=_('Later reviews use the interval of the policy.'),
     )
     first_review_at = forms.DateTimeField(required=False, label=_('First review opens'), widget=DateTimePicker())
     reviewer = DynamicModelChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
@@ -622,9 +630,9 @@ class AddGroupsForm(forms.Form):
             data['first_review_at'] = now
         elif 'first_review_at' not in self.errors:
             if data.get('first_review_at') is None:
-                self.add_error('first_review_at', _('Choose when the first review opens.'))
+                self.add_error('first_review_at', _('Select when the first review opens.'))
             elif data['first_review_at'] < now:
-                self.add_error('first_review_at', _('Choose a time in the future.'))
+                self.add_error('first_review_at', _('Enter a time in the future.'))
         return data
 
     def group_settings(self):

@@ -51,7 +51,7 @@ class ImportResult:
 
     def __str__(self):
         if not self.counts:
-            return 'Nothing to copy.'
+            return 'There is no data to copy.'
         return ', '.join(f'{count} {name}' for name, count in self.counts.items())
 
 
@@ -281,7 +281,7 @@ class Importer:
             removed = membership.removed_at if membership is not None else None
             if removed:
                 follow_up, follow_up_at, follow_up_by = 'done', removed, 'system'
-                follow_up_note = f'Removed from the group; confirmed by sync {_text(removed)}.'
+                follow_up_note = f'Removed from the group. Confirmed by the sync {_text(removed)}.'
             elif review.status == 'completed':
                 follow_up = 'open'
         item = ReviewItem.objects.create(

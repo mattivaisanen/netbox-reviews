@@ -3,9 +3,9 @@
 {% block title %}{% blocktrans with name=object %}Open a Review: {{ name }}{% endblocktrans %}{% endblock %}
 {% block intro %}
   {% if not bundles %}
-    <div class="alert alert-info">{% trans "Every bundle of this policy already has an open review, or the policy covers no objects." %}</div>
+    <div class="alert alert-info">{% trans "All objects of this policy are already in an open review, or the policy applies to no objects." %}</div>
   {% else %}
-    <p class="text-secondary">{% trans "The objects in the bundle, their data, the checklist and the reviewers are copied into the review now. Objects added later are picked up by the next review." %}</p>
+    <p class="text-secondary">{% trans "The review contains a copy of the current objects, their data, the checklist and the reviewers. Objects that are added later are included in the next review." %}</p>
   {% endif %}
 {% endblock %}
 {% block submit %}{% trans "Open Review" %}{% endblock %}

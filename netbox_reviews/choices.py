@@ -34,7 +34,7 @@ class CheckResultChoices(ChoiceSet):
     CHOICES = (
         (PASS, _('Pass'), 'green'),
         (FAIL, _('Fail'), 'red'),
-        (NOT_APPLICABLE, _('Does not apply'), 'gray'),
+        (NOT_APPLICABLE, _('Not applicable'), 'gray'),
     )
 
 
@@ -75,7 +75,7 @@ class ScopeChoices(ChoiceSet):
     CHOICES = (
         (IN_SCOPE, _('In scope'), 'green'),
         (OUT_OF_SCOPE, _('No longer in scope'), 'yellow'),
-        (DELETED, _('Deleted before decision'), 'gray'),
+        (DELETED, _('Deleted before the decision'), 'gray'),
     )
 
 
@@ -155,5 +155,5 @@ class MemberSinceSourceChoices(ChoiceSet):
         # From the group's replication metadata (msDS-ReplValueMetaData).
         (DIRECTORY, _('Directory'), 'green'),
         # Not in the metadata: the first sync that saw the membership.
-        (FIRST_SEEN, _('First seen by sync'), 'yellow'),
+        (FIRST_SEEN, _('First seen by a sync'), 'yellow'),
     )

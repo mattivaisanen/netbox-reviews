@@ -33,7 +33,7 @@
         <tr><th scope="row">{% trans "Reviewer group" %}</th><td>{{ object.reviewer_group|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Escalation group" %}</th><td>{{ object.escalation_group|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Approve several at once" %}</th><td>{% checkmark object.allow_bulk_approve %}</td></tr>
-        <tr><th scope="row">{% trans "No reviewing your own access" %}</th><td>{% checkmark object.block_self_review %}</td></tr>
+        <tr><th scope="row">{% trans "Users cannot review their own access" %}</th><td>{% checkmark object.block_self_review %}</td></tr>
         <tr><th scope="row">{% trans "Follow-up reported after" %}</th><td>{% blocktrans with days=object.follow_up_days %}{{ days }} days{% endblocktrans %}</td></tr>
         {% if object.retired_statuses %}<tr><th scope="row">{% trans "Retired statuses" %}</th><td>{{ object.retired_statuses|join:", " }}</td></tr>{% endif %}
       </table>

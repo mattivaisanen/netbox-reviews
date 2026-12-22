@@ -39,7 +39,7 @@ class ReviewPolicyTable(NetBoxTable):
     reviewer_group = tables.Column(linkify=True)
     escalation_group = tables.Column(linkify=True)
     enabled = columns.BooleanColumn()
-    allow_bulk_approve = columns.BooleanColumn(verbose_name=_('Bulk approve'))
+    allow_bulk_approve = columns.BooleanColumn(verbose_name=_('Approve several at once'))
     # Counted as review_count: "reviews" on the model is the relation itself. The column keeps its
     # name, so saved table settings still show it.
     reviews = columns.LinkedCountColumn(
@@ -69,7 +69,7 @@ class ReviewTable(NetBoxTable):
     """Reviews (rounds). The queryset is annotated with item_count and done_count."""
     name = tables.Column(linkify=True)
     policy = tables.Column(linkify=True)
-    bundle_repr = tables.Column(verbose_name=_('Bundle'))
+    bundle_repr = tables.Column(verbose_name=_('Grouped by'))
     status = columns.ChoiceFieldColumn()
     progress = columns.TemplateColumn(template_code=PROGRESS, verbose_name=_('Progress'), orderable=False)
     due_date = columns.TemplateColumn(template_code=DUE, verbose_name=_('Due'))

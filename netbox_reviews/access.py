@@ -19,7 +19,7 @@ def check_saved(user, action, obj):
     """Call inside the transaction that saved `obj`: undoes the save if its new state is outside
     the user's permission, as NetBox's own forms do."""
     if not allowed(user, action, obj):
-        raise PermissionDenied(_('Your permissions do not cover this.'))
+        raise PermissionDenied(_('You do not have permission to do this.'))
 
 
 def _may_view_all(user, model):

@@ -54,7 +54,7 @@ class ReviewFilterSet(ChangeLoggedModelFilterSet):
     completed_after = django_filters.DateFilter(field_name='completed_at', lookup_expr='date__gte')
     completed_before = django_filters.DateFilter(field_name='completed_at', lookup_expr='date__lte')
     # Leave out the one-object reviews made by "Mark Reviewed".
-    bundled = django_filters.BooleanFilter(method='filter_bundled', label=_('Bundled'))
+    bundled = django_filters.BooleanFilter(method='filter_bundled', label=_('Grouped'))
 
     class Meta:
         model = Review

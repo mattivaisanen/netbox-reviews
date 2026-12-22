@@ -50,7 +50,7 @@ def bundle_fields(model):
 def bundle_choices(model):
     """Choices for the policy form's "One review per" field."""
     return [
-        (BUNDLE_OBJECT, _('Object (each object on its own)')),
+        (BUNDLE_OBJECT, _('Object (each object separately)')),
         (BUNDLE_ALL, _('Policy (all objects together)')),
         *bundle_fields(model),
     ]
@@ -217,7 +217,7 @@ def open_review(policy, key, user=None, due_date=None, name=None, today=None):
         raise ValidationError(problem)
     objects = objects_in_bundle(policy, key)
     if objects is None or not objects.exists():
-        raise ValidationError(_('No objects to review in this bundle.'))
+        raise ValidationError(_('There are no objects to review.'))
     bundle, bundle_repr = bundle_object(policy, key)
     reviewer, group, owner = _reviewers(policy, bundle)
     content_type = ContentType.objects.get_for_model(policy.object_type.model_class())
@@ -246,10 +246,10 @@ def open_review(policy, key, user=None, due_date=None, name=None, today=None):
             _add_items(review, objects, content_type)
             ReviewEvent.objects.create(
                 review=review, actor_name=actor, action=EventActionChoices.OPENED,
-                detail=_('{count} objects.').format(count=review.items.count()),
+                detail=_('Objects: {count}.').format(count=review.items.count()),
             )
     except IntegrityError:
-        raise ValidationError(_('This bundle already has an open review.'))
+        raise ValidationError(_('These objects already have an open review.'))
     return review
 
 

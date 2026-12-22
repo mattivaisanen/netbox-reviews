@@ -305,7 +305,7 @@ def config_problems(settings):
     try:
         import ldap  # noqa: F401
     except ImportError:
-        problems.append('python-ldap is not installed in NetBox\'s Python environment.')
+        problems.append('python-ldap is not installed in the Python environment of NetBox.')
     return problems
 
 
@@ -370,7 +370,7 @@ class Directory:
             connection.set_option(ldap.OPT_TIMEOUT, self.settings.get('timeout'))
             # Verify the server certificate, unless tls_verify is turned off.
             if self.settings.get('tls_verify') is False:
-                logger.warning('tls_verify is off: the AD server certificate is not checked.')
+                logger.warning('tls_verify is disabled, so the certificate of the AD server is not checked.')
                 connection.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_NEVER)
             else:
                 connection.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_DEMAND)
@@ -385,7 +385,8 @@ class Directory:
                 connection.start_tls_s()
             connection.simple_bind_s(self.settings.get('bind_dn') or '', self.settings.get('bind_password') or '')
         except ldap.LDAPError as error:
-            raise DirectoryError(f'Cannot connect to {server_uris(self.settings)}: {_ldap_message(error)}') from error
+            raise DirectoryError(f'Could not connect to {server_uris(self.settings)}: '
+                                 f'{_ldap_message(error)}') from error
         self.connection = ReadOnlyConnection(connection)
         return self
 
@@ -417,7 +418,7 @@ class Directory:
                     return
                 page.cookie = cookie
         except ldap.LDAPError as error:
-            raise _directory_error(f'Search under {base} failed', error) from error
+            raise _directory_error(f'The search in {base} failed', error) from error
 
     def _read_ranged(self, dn, attribute):
         """
@@ -433,9 +434,10 @@ class Directory:
                     dn, ldap.SCOPE_BASE, '(objectClass=*)', [f'{attribute};range={low}-*'],
                 )
             except ldap.LDAPError as error:
-                raise DirectoryError(f'Reading {attribute} of {dn} failed: {_ldap_message(error)}') from error
+                raise DirectoryError(f'Could not read {attribute} of {dn}: {_ldap_message(error)}') from error
             if not result:
-                raise DirectoryError(f'Reading {attribute} of {dn} failed: no answer for the entry.')
+                raise DirectoryError(f'Could not read {attribute} of {dn}: the server returned no data for '
+                                     'the entry.')
             raw = result[0][1]
             # The returned key is "attribute;range=low-high", or just
             # "attribute" when all values fit in one answer.
@@ -445,7 +447,7 @@ class Directory:
                 return self._read_whole(dn, attribute)
             if key is None:
                 # Part of the list is missing: never pass that off as the whole.
-                raise DirectoryError(f'Reading {attribute} of {dn} failed: the list ended early.')
+                raise DirectoryError(f'Could not read {attribute} of {dn}: the list was incomplete.')
             values.extend(raw[key])
             high = key.partition(';range=')[2].partition('-')[2]
             if not high or high == '*':
@@ -458,9 +460,10 @@ class Directory:
         try:
             result = self.connection.search_s(dn, ldap.SCOPE_BASE, '(objectClass=*)', [attribute])
         except ldap.LDAPError as error:
-            raise DirectoryError(f'Reading {attribute} of {dn} failed: {_ldap_message(error)}') from error
+            raise DirectoryError(f'Could not read {attribute} of {dn}: {_ldap_message(error)}') from error
         if not result:
-            raise DirectoryError(f'Reading {attribute} of {dn} failed: no answer for the entry.')
+            raise DirectoryError(f'Could not read {attribute} of {dn}: the server returned no data for the '
+                                 'entry.')
         raw = result[0][1]
         return next((list(v) for k, v in raw.items() if k.lower() == attribute.lower()), [])
 
@@ -539,8 +542,9 @@ class Directory:
             # AD leaves the list out both for an empty group and when it may
             # not be read. Accounts that name the group tell the two apart.
             raise DirectoryError(
-                f'The member list of {group_dn} is empty, but {len(found)} accounts say they are members. '
-                'Check that the bind account may read it.'
+                f'The member list of {group_dn} is empty, but {len(found)} accounts are listed as members of '
+                'this group. Check that the account for the connection has permission to read the member '
+                'list.'
             )
         for dn in member_dns:
             if dn.lower() in found:

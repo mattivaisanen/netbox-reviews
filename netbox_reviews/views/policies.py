@@ -135,6 +135,6 @@ class OpenReviewView(ConditionalLoginRequiredMixin, View):
                 messages.error(request, error_text(error))
             else:
                 review_opened(review)
-                messages.success(request, _('Review opened.'))
+                messages.success(request, _('The review was opened.'))
                 return redirect(review.get_absolute_url())
         return render(request, self.template_name, {'object': policy, 'form': form, 'bundles': bundles})

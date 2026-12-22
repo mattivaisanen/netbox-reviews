@@ -27,7 +27,7 @@ class ReviewsWidget(DashboardWidget):
 
     class ConfigForm(WidgetConfigForm):
         only_mine = forms.BooleanField(
-            required=False, label=_('Only mine'), help_text=_('Only objects you may review.'),
+            required=False, label=_('Only mine'), help_text=_('Show only objects that you can review.'),
         )
 
     def render(self, request):

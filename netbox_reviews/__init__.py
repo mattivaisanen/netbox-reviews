@@ -11,7 +11,7 @@ from . import event_types
 class NetBoxReviewsConfig(PluginConfig):
     name = 'netbox_reviews'
     verbose_name = 'Reviews'
-    description = 'Scheduled reviews of NetBox data and directory access, with audit reports.'
+    description = 'Schedule reviews of NetBox objects and directory access, with reports for audits.'
     version = '0.2.0'
     author = 'Matti'
     base_url = 'reviews'

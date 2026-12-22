@@ -12,7 +12,7 @@
         <tr><th scope="row">{% trans "Group" %}</th><td>{{ object.group|linkify }}</td></tr>
         <tr><th scope="row">{% trans "Account" %}</th><td>{{ object.account|linkify }}</td></tr>
         <tr><th scope="row">{% trans "Member since" %}</th><td>{{ object.member_since|isodatetime }}</td></tr>
-        <tr><th scope="row">{% trans "Member since from" %}</th><td>{% badge object.get_member_since_source_display bg_color=object.get_member_since_source_color %}</td></tr>
+        <tr><th scope="row">{% trans "Source of member since" %}</th><td>{% badge object.get_member_since_source_display bg_color=object.get_member_since_source_color %}</td></tr>
         <tr><th scope="row">{% trans "First seen" %}</th><td>{{ object.first_seen|isodatetime }}</td></tr>
         <tr><th scope="row">{% trans "Last seen" %}</th><td>{{ object.last_seen|isodatetime }}</td></tr>
         <tr><th scope="row">{% trans "Removed" %}</th><td>{{ object.removed_at|isodatetime|placeholder }}</td></tr>

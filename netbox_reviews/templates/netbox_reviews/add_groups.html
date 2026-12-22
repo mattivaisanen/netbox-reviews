@@ -10,7 +10,7 @@
   <div class="card mb-3">
     <div class="card-body">
       <div class="input-group">
-        <input type="search" name="q" value="{{ search_form.q.value|default:'' }}" class="form-control" placeholder="{% trans 'Part of the group name or description' %}" minlength="2" autofocus>
+        <input type="search" name="q" value="{{ search_form.q.value|default:'' }}" class="form-control" placeholder="{% trans 'Enter a part of the group name or description' %}" minlength="2" autofocus>
         <button type="submit" class="btn btn-primary"><i class="mdi mdi-magnify" aria-hidden="true"></i> {% trans "Search" %}</button>
       </div>
       {% for error in search_form.q.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
@@ -43,7 +43,7 @@
       </table>
     </div>
     {% if more %}
-      <div class="card-footer text-warning small">{% blocktrans count counter=results|length %}Only the first {{ counter }} match is shown. Type more of the name.{% plural %}Only the first {{ counter }} matches are shown. Type more of the name.{% endblocktrans %}</div>
+      <div class="card-footer text-warning small">{% blocktrans count counter=results|length %}Only the first {{ counter }} match is shown. Enter more of the name to find other groups.{% plural %}Only the first {{ counter }} matches are shown. Enter more of the name to find other groups.{% endblocktrans %}</div>
     {% endif %}
   </div>
 

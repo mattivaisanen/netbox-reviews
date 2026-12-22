@@ -1,7 +1,7 @@
 {% load i18n %}
 {# Same list markup as NetBox core widgets. #}
 {% if denied %}
-  <p class="text-center text-muted"><i class="mdi mdi-lock-outline"></i> {% trans "You may not view reviews." %}</p>
+  <p class="text-center text-muted"><i class="mdi mdi-lock-outline"></i> {% trans "You do not have permission to view reviews." %}</p>
 {% else %}
   <div class="list-group list-group-flush">
     {% for key, label, color, count in totals %}

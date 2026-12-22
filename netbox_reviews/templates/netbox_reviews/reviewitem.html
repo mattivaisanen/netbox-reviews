@@ -10,12 +10,12 @@
 
 {% block subtitle %}
   <div class="text-secondary">
-    {% blocktrans with position=position total=total pending=pending_count %}Object {{ position }} of {{ total }} · {{ pending }} left to decide{% endblocktrans %}
+    {% blocktrans with position=position total=total pending=pending_count %}Object {{ position }} of {{ total }} · {{ pending }} still need a decision{% endblocktrans %}
   </div>
 {% endblock %}
 
 {% block content %}
-{% if stale_logon %}<div class="alert alert-warning">{% blocktrans with days=stale_logon %}This account last logged on {{ days }} days ago.{% endblocktrans %}</div>{% endif %}
+{% if stale_logon %}<div class="alert alert-warning">{% blocktrans with days=stale_logon %}The last logon of this account was {{ days }} days ago.{% endblocktrans %}</div>{% endif %}
 <div class="row mb-3">
   <div class="col col-md-5">
     <div class="card">
@@ -55,7 +55,7 @@
       <form method="post">
         {% csrf_token %}
         {{ form.version }}
-        {% if self_review %}<div class="alert alert-warning">{% trans "This is your own access: another reviewer must decide." %}</div>{% endif %}
+        {% if self_review %}<div class="alert alert-warning">{% trans "This is your own access, so another reviewer must decide." %}</div>{% endif %}
         {% if form.check_fields %}
           <div class="card">
             <h2 class="card-header">{% trans "Checklist" %}</h2>
@@ -144,7 +144,7 @@
     {% endif %}
     {% if show_data %}
       <div class="card">
-        <h2 class="card-header">{% trans "Object Data When Decided" %}</h2>
+        <h2 class="card-header">{% trans "Object Data at the Time of the Decision" %}</h2>
         <div class="card-body"><pre class="change-data">{{ object.object_data|json }}</pre></div>
       </div>
     {% endif %}

@@ -65,10 +65,10 @@ def _follow_up_done(item):
     """Why a Remove follow-up is done, or '' if it is not."""
     obj = item.object
     if obj is None:
-        return _('Object deleted.')
+        return _('The object was deleted.')
     status = getattr(obj, 'status', None)
     if status and status in (item.review.policy.retired_statuses or ()):
-        return _('Status changed to {status}.').format(status=status)
+        return _('The status changed to {status}.').format(status=status)
     # A model can say itself that it is gone (e.g. a membership a sync found removed).
     if hasattr(obj, 'review_removed'):
         return obj.review_removed() or ''
@@ -102,15 +102,15 @@ def run_daily(today=None):
         + notices.object_notices(today) + notices.follow_up_notices(today)
     )
     return (
-        f'Opened {len(opened)} reviews; flagged {flagged} objects out of scope; '
-        f'closed {closed} follow-ups; sent {sent} notices.'
+        f'Reviews opened: {len(opened)}. Objects no longer in scope: {flagged}. Follow-ups closed: {closed}. '
+        f'Notifications sent: {sent}.'
     )
 
 
 @system_job(interval=24 * 60)
 class ReviewNoticesJob(JobRunner):
     class Meta:
-        name = 'Review notices'
+        name = 'Review notifications'
 
     def run(self, *args, **kwargs):
         self.logger.info(run_daily())

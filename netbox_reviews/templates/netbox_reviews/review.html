@@ -8,11 +8,11 @@
 {% block content %}
 {% if object.is_open and new_count %}
   <div class="alert alert-info d-flex justify-content-between align-items-center">
-    <span>{% blocktrans count counter=new_count %}{{ counter }} object matched since this review opened.{% plural %}{{ counter }} objects matched since this review opened.{% endblocktrans %}</span>
+    <span>{% blocktrans count counter=new_count %}{{ counter }} new object matches the policy since this review opened.{% plural %}{{ counter }} new objects match the policy since this review opened.{% endblocktrans %}</span>
     {% if can_decide %}
       <form method="post" action="{% url 'plugins:netbox_reviews:review_add_objects' pk=object.pk %}">
         {% csrf_token %}
-        <button type="submit" class="btn btn-sm btn-primary"><i class="mdi mdi-plus" aria-hidden="true"></i> {% trans "Add Them" %}</button>
+        <button type="submit" class="btn btn-sm btn-primary"><i class="mdi mdi-plus" aria-hidden="true"></i> {% trans "Add to Review" %}</button>
       </form>
     {% endif %}
   </div>
@@ -24,7 +24,7 @@
       <table class="table table-hover attr-table">
         <tr><th scope="row">{% trans "Policy" %}</th><td>{{ object.policy|linkify }}</td></tr>
         <tr><th scope="row">{% trans "Control reference" %}</th><td>{{ object.policy.control_reference|placeholder }}</td></tr>
-        <tr><th scope="row">{% trans "Bundle" %}</th><td>{% if object.bundle %}{{ object.bundle|linkify }}{% else %}{{ object.bundle_repr|placeholder }}{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Grouped by" %}</th><td>{% if object.bundle %}{{ object.bundle|linkify }}{% else %}{{ object.bundle_repr|placeholder }}{% endif %}</td></tr>
         <tr><th scope="row">{% trans "Status" %}</th><td>{% badge object.get_status_display bg_color=object.get_status_color %}{% if object.is_overdue %} <span class="badge text-bg-red">{% trans "Overdue" %}</span>{% endif %}</td></tr>
         <tr><th scope="row">{% trans "Reviewers" %}</th><td>{{ reviewers }}</td></tr>
         <tr><th scope="row">{% trans "Data as of" %}</th><td>{{ object.data_as_of|isodatetime }}</td></tr>
