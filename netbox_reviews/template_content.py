@@ -2,10 +2,10 @@
 What the plugin adds to other NetBox pages:
 
 - a "Reviews" panel on the page of any object a review policy covers:
-  status under each policy, a "Mark reviewed" button and changes since
-  the last review;
-- "Mark reviewed" above object lists that have a review policy, for the
-  rows ticked in the table.
+  status under each policy, the open review it is in, "Mark Reviewed"
+  under one-object-per-review policies, and changes since the last review;
+- "Mark Reviewed" above object lists that have a one-object-per-review
+  policy, for the rows ticked in the table.
 
 Each page asks the database once for the policies of its object type,
 and nothing more if there are none.
@@ -15,6 +15,7 @@ from django.urls import reverse
 
 from netbox.plugins import PluginTemplateExtension
 
+from .models.reviews import BUNDLE_OBJECT
 from .status import can_review, policies_for_type, states_for
 
 APP = 'netbox_reviews'
@@ -43,7 +44,7 @@ class ReviewsPanel(PluginTemplateExtension):
         user = request.user
         if not user.has_perm(f'{APP}.view_reviewpolicy') or not policies_for_type(type(obj)).exists():
             return ''
-        states = states_for(obj)
+        states = states_for(obj, user)
         if not states:
             return ''
 
@@ -51,7 +52,7 @@ class ReviewsPanel(PluginTemplateExtension):
 
         record_url = reverse(f'plugins:{APP}:record_review')
         for state in states:
-            state.can_review = can_review(user, state.policy, obj)
+            state.can_review = state.policy.per_object and can_review(user, state.policy, obj)
             state.record_url = f'{record_url}?object_type={content_type.pk}&pk={obj.pk}&policy={state.policy.pk}'
             state.changes = _changes_since(obj, state.last_reviewed)
         return self.render('netbox_reviews/inc/reviews_panel.html', extra_context={
@@ -73,7 +74,7 @@ def _changelog_url(obj):
 
 
 class MarkReviewedButton(PluginTemplateExtension):
-    """"Mark reviewed" above lists of a type that has a review policy."""
+    """"Mark Reviewed" above lists of a type that has a review policy."""
     models = None
 
     def list_buttons(self):
@@ -87,7 +88,8 @@ class MarkReviewedButton(PluginTemplateExtension):
         request = self.context.get('request')
         if request is None or model._meta.app_label == APP:
             return ''
-        if not request.user.has_perm(f'{APP}.add_review') or not policies_for_type(model).exists():
+        if not request.user.has_perm(f'{APP}.change_reviewitem') \
+                or not policies_for_type(model).filter(bundle_by=BUNDLE_OBJECT).exists():
             return ''
         content_type = ContentType.objects.get_for_model(model)
         return self.render('netbox_reviews/inc/mark_reviewed_button.html', extra_context={

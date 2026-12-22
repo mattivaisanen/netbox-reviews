@@ -1,113 +1,102 @@
 # netbox-reviews
 
-A NetBox plugin that keeps NetBox data trustworthy and gives auditors the
-evidence they ask for.
+This plugin makes sure someone regularly checks that what is in NetBox is
+still right, and keeps proof that they did. It can also check who belongs
+to which Active Directory group. It is for teams that must keep their
+records correct, or show an auditor who reviewed what and when.
 
-Data in NetBox goes stale unless someone checks it now and then. This
-plugin makes that check a scheduled, recorded task:
+You choose what is checked, how often and by whom. When it is time, NetBox
+tells the reviewers, who go through the list and decide about each item.
 
-- **Reviews:** you decide which objects must be reviewed, how often and by
-  whom ("every active firewall, every 90 days, by the network team").
-  NetBox shows what is due and overdue, and reviewers confirm an object
-  with one click, or many objects at once from a list.
-- **Audit reports:** review status and review history as filterable
-  pages and CSV exports, and a printable audit summary for a chosen
-  period.
+![Objects of an open review, with a decision for each](docs/images/review-objects.png)
 
-It works with any NetBox object type, including other plugins' models.
+## What it does
 
-## How it works
+- **Policies** say which objects are reviewed, how often, by whom and with
+  which checklist. New objects that match are included by themselves.
+- **Reviews** open on schedule, grouped for example by owner or site.
+- **Decisions** are *Approve*, *Corrected*, *Issue found* or *Remove*. The
+  last two stay open until someone has dealt with them.
+- **Access reviews** read groups and members from Active Directory. The
+  plugin never changes the directory.
+- **Notices** in NetBox when a review opens, is due soon or is late, also
+  for email and webhooks through Event Rules.
+- **Reports** for auditors: printable, CSV, Excel, or everything from a
+  period in one ZIP.
+- **REST API** and a dashboard widget.
 
-- A **review policy** picks objects by type and a NetBox list filter, the
-  same filter you see in the address bar of an object list
-  (`status=active&role=firewall`). Objects added later are covered
-  automatically.
-- Each object's page shows a **Reviews** panel: last review, next due
-  date, status, changes since the last review, and a **Mark reviewed**
-  button. Lists of covered objects get a **Mark Reviewed** button for the
-  ticked rows.
-- Members of the policy's **reviewer group** and the object's **owner**
-  (NetBox's Owners) may review. Without either, anyone with the
-  permission to add reviews may.
-- Every review is kept as an unchangeable record with a copy of the
-  object's data, and is also written to the object's **journal**.
-- A daily background job tells reviewers about reviews that are due soon
-  or overdue, through NetBox notifications and Event Rules (for e-mail or
-  webhooks).
-
-## What stays the same
-
-The plugin never changes NetBox's own tables or other objects' data. All
-due dates and statuses are computed from its own tables.
+Each decision is also written to the object's journal. The plugin never
+changes the objects under review.
 
 ## Requirements
 
-- NetBox 4.7 or later (tested with 4.7.0 and 4.7.5). NetBox refuses to
-  load the plugin on older versions.
-- No other plugins or Python packages.
-- NetBox's background worker (`rqworker`) running, for the daily notices.
+- NetBox 4.7 or later (tested on 4.7.0 and 4.7.7). On an older NetBox the
+  plugin is skipped with a warning and NetBox starts without it.
+- NetBox's background worker (`rqworker`).
+- Optional: `python-ldap` for Active Directory, `openpyxl` for Excel.
 
 ## Installation
 
-Install into NetBox's Python environment:
-
 ```bash
-pip install git+https://github.com/mattivaisanen/netbox-reviews.git
+source /opt/netbox/venv/bin/activate
+pip install "netbox-reviews[ad,excel] @ git+https://github.com/mattivaisanen/netbox-reviews.git@v0.2.0"
 ```
 
-Enable it in `configuration.py`:
+Leave out `ad` or `excel` if not needed. `python-ldap` needs the OpenLDAP
+development packages to build (`libldap2-dev libsasl2-dev` on Debian and
+Ubuntu); if NetBox already uses LDAP login, it is installed.
+
+Enable the plugin in `configuration.py`, apply the database changes and
+restart NetBox and its worker:
 
 ```python
 PLUGINS = ['netbox_reviews']
 ```
 
-Apply the database changes and restart NetBox and its worker:
-
 ```bash
-cd /opt/netbox/netbox && python manage.py migrate netbox_reviews
+cd /opt/netbox/netbox && python manage.py migrate
 sudo systemctl restart netbox netbox-rq
 ```
 
-Then add a policy under **Reviews → Review Policies**, and give users the
-`netbox_reviews` permissions they need under **Admin → Permissions**:
+Then add a policy under **Reviews → Setup → Policies** and give users the
+permissions they need under **Admin → Permissions**:
 
 | To... | Permission |
 |---|---|
-| See the panel, status and reports | view on review policies and reviews |
-| Record reviews | add on reviews |
-| Manage policies | add / change / delete on review policies |
+| See reviews and reports | view on review policies, reviews and review objects |
+| Decide in and complete reviews (as one of the reviewers) | change on review objects |
+| Open reviews by hand / edit or cancel them | add / change on reviews |
+| Manage policies and sources | add / change / delete on review policies and sources |
 
 ## Upgrading
 
-```bash
-pip install --upgrade --force-reinstall --no-deps git+https://github.com/mattivaisanen/netbox-reviews.git
-cd /opt/netbox/netbox && python manage.py migrate
-```
+Read the [changelog](CHANGELOG.md), then install the new version by its
+tag and run `migrate`, as above.
 
-Then restart NetBox and its worker. The [changelog](CHANGELOG.md) lists
-what each version needs.
+Restart NetBox and its worker. Users of **netbox-group-review** follow
+[Moving from AD Group Review](docs/upgrade-from-group-review.md): their
+groups, members and reviews are copied over with one command.
 
 ## Uninstalling
 
-1. While the plugin is still installed, remove what would break NetBox
-   pages once it is gone (notifications, bookmarks and the like about its
-   objects, and its dashboard widget), then optionally its tables:
+While the plugin is still installed, remove the rows in NetBox's own
+tables that point at it, then optionally its tables:
 
-   ```bash
-   cd /opt/netbox/netbox
-   python manage.py prepare_reviews_uninstall
-   python manage.py migrate netbox_reviews zero
-   ```
+```bash
+cd /opt/netbox/netbox
+python manage.py prepare_reviews_uninstall
+python manage.py migrate netbox_reviews zero
+```
 
-2. Remove `netbox_reviews` from `PLUGINS` (and `PLUGINS_CONFIG`), restart
-   NetBox and its worker, then `pip uninstall netbox-reviews`.
-
-Journal entries written by reviews stay on the reviewed objects.
+Remove `netbox_reviews` from `PLUGINS` and `PLUGINS_CONFIG`, restart
+NetBox and its worker, then `pip uninstall netbox-reviews`. Journal
+entries stay on the reviewed objects.
 
 ## Documentation
 
 - [Using the plugin](docs/usage.md)
 - [Configuration](docs/configuration.md)
+- [Moving from AD Group Review](docs/upgrade-from-group-review.md)
 - [Integrating other plugins](docs/integrating.md)
 - [Developer notes](DEVELOPER.md)
 - [Changelog](CHANGELOG.md)

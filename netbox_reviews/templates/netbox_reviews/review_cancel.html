@@ -1,0 +1,5 @@
+{% extends 'netbox_reviews/form_page.html' %}
+{% load i18n %}
+{% block title %}{% blocktrans with name=object %}Cancel {{ name }}{% endblocktrans %}{% endblock %}
+{% block intro %}<p>{% trans "The review is kept, marked Canceled, with its decisions so far. The next review of the bundle can then open." %}</p>{% endblock %}
+{% block submit %}{% trans "Cancel Review" %}{% endblock %}

@@ -4,6 +4,7 @@ never reviewed.
 """
 from django import forms
 from django.template.loader import render_to_string
+
 # Not gettext_lazy: DashboardWidget.__str__ returns the title as is.
 from django.utils.translation import gettext as _
 

@@ -3,21 +3,30 @@ from django.utils.translation import gettext_lazy as _
 from utilities.choices import ChoiceSet
 
 
-class ResultChoices(ChoiceSet):
-    """What the reviewer found."""
-    CONFIRMED = 'confirmed'
+class DecisionChoices(ChoiceSet):
+    """What the reviewer decided about one object."""
+    PENDING = 'pending'
+    APPROVE = 'approve'
     CORRECTED = 'corrected'
-    ISSUES = 'issues'
+    ISSUE = 'issue'
+    REMOVE = 'remove'
 
     CHOICES = (
-        (CONFIRMED, _('Confirmed'), 'green'),
+        (PENDING, _('Pending'), 'yellow'),
+        (APPROVE, _('Approve'), 'green'),
         (CORRECTED, _('Corrected'), 'blue'),
-        (ISSUES, _('Issues found'), 'orange'),
+        (ISSUE, _('Issue found'), 'orange'),
+        (REMOVE, _('Remove'), 'red'),
     )
+
+    #: The decisions a reviewer can pick (Pending is the starting state).
+    DECIDED = (APPROVE, CORRECTED, ISSUE, REMOVE)
+    #: Decisions that leave something to do afterwards.
+    FOLLOW_UP = (ISSUE, REMOVE)
 
 
 class CheckResultChoices(ChoiceSet):
-    """The answer to one checklist item of a review."""
+    """The answer to one checklist item."""
     PASS = 'pass'
     FAIL = 'fail'
     NOT_APPLICABLE = 'na'
@@ -43,3 +52,108 @@ class ReviewStatusChoices(ChoiceSet):
         (NEVER, _('Never reviewed'), 'orange'),
     )
 
+
+class RoundStatusChoices(ChoiceSet):
+    """The state of a review (a round of objects reviewed together)."""
+    OPEN = 'open'
+    COMPLETED = 'completed'
+    CANCELLED = 'cancelled'
+
+    CHOICES = (
+        (OPEN, _('Open'), 'blue'),
+        (COMPLETED, _('Completed'), 'green'),
+        (CANCELLED, _('Canceled'), 'gray'),
+    )
+
+
+class ScopeChoices(ChoiceSet):
+    """Whether an object in an open review is still what the policy covers."""
+    IN_SCOPE = 'in_scope'
+    OUT_OF_SCOPE = 'out_of_scope'
+    DELETED = 'deleted'
+
+    CHOICES = (
+        (IN_SCOPE, _('In scope'), 'green'),
+        (OUT_OF_SCOPE, _('No longer in scope'), 'yellow'),
+        (DELETED, _('Deleted before decision'), 'gray'),
+    )
+
+
+class FollowUpChoices(ChoiceSet):
+    """What a Remove or Issue found decision still needs."""
+    NONE = 'none'
+    OPEN = 'open'
+    DONE = 'done'
+
+    CHOICES = (
+        (NONE, _('None'), 'gray'),
+        (OPEN, _('Open'), 'orange'),
+        (DONE, _('Closed'), 'green'),
+    )
+
+
+class EventActionChoices(ChoiceSet):
+    """The entries of a review's audit trail."""
+    OPENED = 'opened'
+    ADDED = 'added'
+    DECIDED = 'decided'
+    CHANGED = 'changed'
+    SCOPE = 'scope'
+    COMPLETED = 'completed'
+    CANCELLED = 'cancelled'
+    FOLLOW_UP_CLOSED = 'follow_up_closed'
+    REVIEWERS = 'reviewers'
+    IMPORTED = 'imported'
+
+    CHOICES = (
+        (OPENED, _('Opened')),
+        (ADDED, _('Objects added')),
+        (DECIDED, _('Decided')),
+        (CHANGED, _('Decision changed')),
+        (SCOPE, _('Scope changed')),
+        (COMPLETED, _('Completed')),
+        (CANCELLED, _('Canceled')),
+        (FOLLOW_UP_CLOSED, _('Follow-up closed')),
+        (REVIEWERS, _('Reviewers changed')),
+        (IMPORTED, _('Imported')),
+    )
+
+
+#
+# Directory sources (Active Directory)
+#
+
+class SourceKindChoices(ChoiceSet):
+    AD = 'ad'
+
+    CHOICES = (
+        (AD, _('Active Directory')),
+    )
+
+
+class AccountTypeChoices(ChoiceSet):
+    """What kind of directory object a group member is."""
+    USER = 'user'
+    COMPUTER = 'computer'
+    GROUP = 'group'
+    OTHER = 'other'
+
+    CHOICES = (
+        (USER, _('User'), 'blue'),
+        (COMPUTER, _('Computer'), 'gray'),
+        (GROUP, _('Group'), 'purple'),
+        (OTHER, _('Other'), 'gray'),
+    )
+
+
+class MemberSinceSourceChoices(ChoiceSet):
+    """Where the 'member since' date of a membership comes from."""
+    DIRECTORY = 'directory'
+    FIRST_SEEN = 'first_seen'
+
+    CHOICES = (
+        # From the group's replication metadata (msDS-ReplValueMetaData).
+        (DIRECTORY, _('Directory'), 'green'),
+        # Not in the metadata: the first sync that saw the membership.
+        (FIRST_SEEN, _('First seen by sync'), 'yellow'),
+    )

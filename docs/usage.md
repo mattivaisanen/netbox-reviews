@@ -1,56 +1,101 @@
 # Using the plugin
 
-## Review policies
+## Policies
 
-**Reviews → Review Policies → Add.**
+**Reviews → Setup → Policies → Add.**
 
 | Field | Meaning |
 |---|---|
-| Object type | What is reviewed: sites, devices, prefixes, contacts, another plugin's model. |
-| Filter | Which of them, as a NetBox list filter: open the object list, filter it, and copy the part of the address after `?` (`status=active&tenant=ops`). Empty: all. Unknown filter names are refused. |
-| Interval | Days between reviews of each object. |
-| Due soon | How many days before the due date the status turns *Due soon*. |
-| First review due | Due date for objects never reviewed under this policy. |
-| Reviewer group | Members may review. The object's owner always may. |
-| Checklist | Items the reviewer answers one by one with *Pass*, *Fail* or *Not applicable* when recording a review. **Add** a row per item; the arrows change the order, the bin removes an item. |
-| Instructions | How to review; shown when recording a review. Markdown. |
-| Control reference | The requirement this policy implements, as your auditor names it. |
+| Object type | What is reviewed: any NetBox or plugin model, or this plugin's directory memberships for access reviews. |
+| Filter | Which objects, as a NetBox list filter: filter the object list and copy the part of the address after `?`. Empty: all. |
+| One review per | How objects are grouped into reviews: *Owner* (the default where the type has one), another relation such as site or tenant, *Policy* (all objects in one review), or *Object* (each object reviewed on its own, as in 0.1). |
+| Interval | Days between reviews. |
+| Days to review | How many days before the due date a review opens. |
+| First review due | Due date of the first reviews. |
+| Reminders | Days before the due date when reviewers get a reminder (`14, 7, 3, 2, 1`). |
+| Reviewer group | Who reviews when the bundle has no reviewer of its own. |
+| Escalation group | Told when a review is overdue or completed. |
+| Bulk approve | Allows approving several objects at once. |
+| Block self-review | A reviewer cannot decide about their own account or object. |
+| Follow-up days | Days to close a follow-up before it is reported as late. |
+| Retired statuses | Object statuses that count as removed, closing a *Remove* follow-up. |
+| Checklist | Items answered *Pass*, *Fail* or *Not applicable* for each object. |
+| Instructions, control reference | Shown to reviewers and printed on reports. |
 
-An object can be under several policies; each is tracked on its own.
-Disabling a policy stops it making anything due and keeps its history. A
-policy with reviews cannot be deleted.
+If a filter stops working, for example because the site it names got a new
+slug, the policy covers nothing. Its page, Review status and Audit summary
+then say so, and the reviewer and escalation groups are told every day.
 
-## Statuses
+## Who reviews
 
-| Status | Meaning |
+In order: the bundle's own reviewer (for example a directory group's
+reviewer), the policy's reviewer group, and the owner of the bundle or
+object (NetBox Owners). Any one of them may decide and complete the
+review. Superusers always may.
+
+## Reviews
+
+A review opens on schedule, or by hand with **Open Review** on the
+policy. It holds a fixed list of objects taken when it opened; objects
+added later are shown with an **Add them** button. Tabs:
+
+| Tab | Shows |
 |---|---|
-| OK | Reviewed, next review more than "due soon" days away. |
-| Due soon | Next review within "due soon" days. |
-| Overdue | Due date passed. |
-| Never reviewed | No review yet, first due date not passed. |
+| Review | Summary, progress, due date, reviewers. |
+| Objects | Every object with its decision. Tick rows to approve them together. |
+| Audit trail | Every step: opened, decided, changed, completed, with who and when. |
+| Report | The report as it will be printed. |
 
-## Recording reviews
+**Continue** opens the next undecided object. On the object page, answer
+the checklist, pick a decision and press **Submit and Next**:
 
-- On an object's page, **Mark reviewed** in the Reviews panel.
-- On a list, tick rows and press **Mark Reviewed**. Objects the policy
-  doesn't cover, or that you may not review, are skipped and counted.
-- Pick a result: *Confirmed* (data is correct), *Corrected* (you fixed
-  it), *Issues found* (something is wrong and still open). The last two
-  need a comment.
-- If the policy has a checklist, answer every item. A failed item rules
-  out *Confirmed*. The review keeps the items as they read at the time
-  with their answers, and the journal entry lists them.
-- Through the REST API, `POST /api/plugins/reviews/reviews/` takes the
-  answers as `checks`, a list of `pass`, `fail` or `na` in the policy's
-  order.
+| Decision | Meaning |
+|---|---|
+| Approve | Correct as it is. Not allowed with a failed checklist item. |
+| Corrected | Was wrong and has been fixed. Needs a comment. |
+| Issue found | Wrong, still open. Opens a follow-up. Needs a comment. |
+| Remove | Should not exist. Opens a follow-up. Needs a comment. |
 
-Reviews cannot be edited. Only superusers can delete one.
+A decision can be changed until the review is completed; the change is
+recorded. When every object is decided, **Complete** closes the review.
+The object's data is kept with the decision, without passwords and keys.
+It is shown to users who may view the object. The columns and the object's
+name are shown to everyone who may view the review.
+
+An object deleted during the review is reported as *Deleted before
+decision*.
+
+## Follow-ups
+
+*Issue found* and *Remove* stay open until closed with a note on the
+object page. A *Remove* closes by itself once the object is deleted, its
+status turns to a retired status, or a sync finds the membership removed.
+
+## Access reviews
+
+1. Add a source under **Reviews → Setup → Sources** and its connection
+   settings in `configuration.py` (see [Configuration](configuration.md)).
+2. On the source, **Add Groups**: search the directory by name, tick the
+   groups, and pick the policy, the reviewer and when the first review
+   opens: **Now** or **At a set time**. Later reviews follow the policy's
+   interval. The time can be changed on the group until the review opens.
+3. The source syncs on its interval (or **Sync Now**) and copies the
+   members of every group under a policy.
+4. Each group gets its own review. For each member the reviewer sees the
+   account type, whether it is enabled, its age, last logon and how long
+   it has been a member.
 
 ## Reports
 
 | Page | Shows |
 |---|---|
-| My Reviews | What you may review and is not OK. |
-| Review Status | Per policy: objects, % on time, overdue and never reviewed; every object with its status. CSV export. |
-| Review History | Every review, filterable by policy, result, reviewer and date. Export from the list. |
-| Audit Summary | One printable page for a period: policies and reviews. |
+| My reviews | Open reviews you may decide, and open follow-ups. |
+| Reviews | Every review, filterable by policy, status and due date. |
+| Review Objects | Every decision across reviews, filterable. |
+| Review status | Per policy: covered objects, on time, overdue. CSV export. |
+| Audit summary | All reviews in a period: printable, CSV, Excel, or an audit pack (ZIP) with every review report. |
+
+A review's report has a summary table, the timeline of steps, the outcome
+per decision, every object with its decision and checklist, the audit
+trail and signature lines. Its footer carries a SHA-256 checksum of the
+contents, so a printed copy can be matched to the download.

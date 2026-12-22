@@ -1,90 +1,272 @@
 """
-Recording a review: the Review row, a snapshot of the object's data, and a
-journal entry on the object (so the evidence stays in NetBox even if this
-plugin is removed).
+Deciding on objects and closing reviews. Views, the REST API and the
+daily job all go through these functions, so the rules are the same
+everywhere:
+
+- decide(): one object's checklist answers and decision. A decision can be
+  changed until the review is completed; every change is an audit event.
+- complete_review() / cancel_review(): close a review.
+- record_review(): "Mark Reviewed" under a one-object-per-review policy,
+  a review opened, decided and completed in one step.
+- close_follow_up(): what a Remove or Issue found decision left to do.
+
+Who may decide is checked here too (status.can_decide).
 """
 import logging
 
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from netbox.plugins.utils import get_plugin_config
 from utilities.serialization import serialize_object
 
-from .choices import CheckResultChoices, ResultChoices
-from .models import Review
+from .access import check_saved
+from .choices import (
+    CheckResultChoices,
+    DecisionChoices,
+    EventActionChoices,
+    FollowUpChoices,
+    RoundStatusChoices,
+    ScopeChoices,
+)
+from .models import DirectoryGroup, Review, ReviewEvent, ReviewItem
+from .redact import without_secrets
+from .settings import get_setting
+from .status import can_decide, is_self_review
 
 logger = logging.getLogger('netbox_reviews.recording')
 
-#: Journal entry kind for each result.
+#: Journal entry kind for each decision.
 JOURNAL_KIND = {
-    ResultChoices.CONFIRMED: 'success',
-    ResultChoices.CORRECTED: 'info',
-    ResultChoices.ISSUES: 'warning',
+    DecisionChoices.APPROVE: 'success',
+    DecisionChoices.CORRECTED: 'info',
+    DecisionChoices.ISSUE: 'warning',
+    DecisionChoices.REMOVE: 'danger',
 }
 
 
-def _snapshot(obj):
+def _object_data(obj):
+    """The object's data as kept with a decision, secrets left out."""
     try:
-        if hasattr(obj, 'serialize_object'):
-            return obj.serialize_object()
-        return serialize_object(obj)
+        data = obj.serialize_object() if hasattr(obj, 'serialize_object') else serialize_object(obj)
+        return without_secrets(data)
     except Exception:
         logger.exception('Could not save the data of %r with its review', obj)
         return None
 
 
-def _journal(review, obj, user):
+def _journal(item, obj, user):
     """A journal entry on the object, if it keeps a journal."""
-    if not get_plugin_config('netbox_reviews', 'journal') or not hasattr(obj, 'journal_entries'):
+    if not get_setting('journal') or not hasattr(obj, 'journal_entries'):
         return
     from extras.models import JournalEntry
 
-    text = _('Reviewed under "{policy}": {result}.').format(
-        policy=review.policy.name, result=review.get_result_display(),
+    text = _('Reviewed in "{review}": {decision}.').format(
+        review=item.review.name, decision=item.get_decision_display(),
     )
-    if review.checks:
+    if item.checks:
         labels = dict(CheckResultChoices)
-        text += '\n\n' + '\n'.join(f"- {labels[check['result']]}: {check['check']}" for check in review.checks)
-    if review.comment:
-        text += '\n\n' + review.comment
+        text += '\n\n' + '\n'.join(f"- {labels[check['result']]}: {check['check']}" for check in item.checks)
+    if item.comment:
+        text += '\n\n' + item.comment
     JournalEntry.objects.create(
-        assigned_object=obj, created_by=user, kind=JOURNAL_KIND.get(review.result, 'info'), comments=text,
+        assigned_object=obj, created_by=user, kind=JOURNAL_KIND.get(item.decision, 'info'), comments=text,
     )
 
 
-def _checks(policy, answers):
-    """Pair the policy's checklist items with the reviewer's answers, given
-    in the same order."""
+def _checks(checklist, answers):
+    """Pair the checklist items with the reviewer's answers, given in the same order."""
     answers = list(answers or ())
     valid = {value for value, _label in CheckResultChoices}
-    if len(answers) != len(policy.checklist) or not set(answers) <= valid:
-        raise ValidationError({'checks': _('Answer every checklist item of the policy: {choices}.').format(
+    if len(answers) != len(checklist) or not set(answers) <= valid:
+        raise ValidationError({'checks': _('Answer every checklist item: {choices}.').format(
             choices=', '.join(sorted(valid)),
         )})
-    return [{'check': point, 'result': answer} for point, answer in zip(policy.checklist, answers)]
+    return [{'check': point, 'result': answer} for point, answer in zip(checklist, answers)]
 
 
-def record_review(policy, obj, user, result, comment='', checks=()):
-    """Save a review of `obj` under `policy`. `checks` holds one answer
-    (CheckResultChoices) per checklist item of the policy, in order. Who may
-    review is checked by the caller (status.can_review)."""
+def _name(user):
+    return user.get_username() if user and user.is_authenticated else 'system'
+
+
+def _event(review, action, user=None, item=None, detail='', actor=None):
+    return ReviewEvent.objects.create(
+        review=review, item=item, action=action, actor_name=actor or _name(user), detail=detail[:2000],
+    )
+
+
+def decide(item, user, decision, comment='', checks=(), seen=None):
+    """
+    Record the decision on one object of an open review. `checks` holds one
+    answer (CheckResultChoices) per checklist item of the review, in order.
+    `seen` is the item's version when the reviewer loaded the page: if
+    someone else decided in the meantime, the save is refused.
+    """
+    review = item.review
+    if not review.is_open:
+        raise ValidationError(_('This review is closed.'))
+    if not can_decide(user, review, item):
+        raise PermissionDenied(_('You are not a reviewer of this review.'))
+    if decision not in DecisionChoices.DECIDED:
+        raise ValidationError({'decision': _('Choose a decision.')})
+    obj = item.object
+    if review.policy.block_self_review and obj is not None and is_self_review(user, obj):
+        raise ValidationError(_('You cannot review your own access ({name}).').format(name=item.object_repr))
+
     with transaction.atomic():
-        review = Review(
-            policy=policy,
-            object_type=ContentType.objects.get_for_model(obj),
-            object_id=obj.pk,
-            object_repr=str(obj)[:200],
-            result=result,
-            comment=comment.strip(),
-            reviewed_by=user if user and user.is_authenticated else None,
-            reviewer_name=(user.get_username() if user and user.is_authenticated else ''),
-            snapshot=_snapshot(obj),
-            checks=_checks(policy, checks),
-        )
-        review.full_clean()
+        item = ReviewItem.objects.select_for_update().get(pk=item.pk)
+        if seen is not None and seen != item.version and item.decided_by_id != user.pk:
+            raise ValidationError(_('Decided by {name} a moment ago. The saved decision is shown.').format(
+                name=item.decided_by_name or _('someone'),
+            ))
+        changed = item.decision != DecisionChoices.PENDING
+        previous = item.get_decision_display()
+        item.snapshot()
+        item.decision = decision
+        item.comment = (comment or '').strip()
+        item.checks = _checks(review.checklist, checks)
+        item.decided_by = user
+        item.decided_by_name = _name(user)
+        item.decided_at = timezone.now()
+        if obj is not None:
+            item.object_data = _object_data(obj)
+        item.follow_up = FollowUpChoices.OPEN if decision in DecisionChoices.FOLLOW_UP else FollowUpChoices.NONE
+        if changed:
+            item.change_count += 1
+        item.full_clean()
+        item.save()
+        check_saved(user, 'change', item)
+        detail = f'{item.object_repr}: {item.get_decision_display()}'
+        if changed:
+            detail = f'{item.object_repr}: {previous} → {item.get_decision_display()}'
+        if item.comment:
+            detail += f' ({item.comment})'
+        _event(review, EventActionChoices.CHANGED if changed else EventActionChoices.DECIDED, user, item, detail)
+        if obj is not None:
+            _journal(item, obj, user)
+    return item
+
+
+def complete_review(review, user, comment=''):
+    """Close a review once every object has a decision. Decisions are then final."""
+    if not review.is_open:
+        raise ValidationError(_('This review is already closed.'))
+    if not can_decide(user, review):
+        raise PermissionDenied(_('You are not a reviewer of this review.'))
+    pending = review.pending_items().count()
+    if pending:
+        raise ValidationError(_('{count} objects still need a decision.').format(count=pending))
+    with transaction.atomic():
+        review.snapshot()
+        review.status = RoundStatusChoices.COMPLETED
+        review.completed_at = timezone.now()
+        review.completed_by = _name(user)
+        review.closing_comment = (comment or '').strip()
         review.save()
-        _journal(review, obj, review.reviewed_by)
+        counts = review.counts()
+        _event(review, EventActionChoices.COMPLETED, user, detail=', '.join(
+            f'{label}: {counts[value]}' for value, label in DecisionChoices if counts[value]
+        ))
+        if isinstance(review.bundle, DirectoryGroup):
+            DirectoryGroup.objects.filter(pk=review.bundle.pk).update(first_review_at=None)
+    from .notices import review_completed
+    review_completed(review)
     return review
+
+
+def cancel_review(review, user, reason):
+    """Cancel an open review (e.g. opened by mistake). It is kept, marked Canceled."""
+    if not review.is_open:
+        raise ValidationError(_('This review is already closed.'))
+    if not (reason or '').strip():
+        raise ValidationError({'reason': _('Say why the review is canceled.')})
+    review.snapshot()
+    review.status = RoundStatusChoices.CANCELLED
+    review.closing_comment = reason.strip()
+    review.completed_by = _name(user)
+    review.save()
+    _event(review, EventActionChoices.CANCELLED, user, detail=reason.strip())
+    return review
+
+
+def close_follow_up(item, note, user=None, actor=None):
+    """Close an open follow-up: by hand (user and note) or by the daily job (actor and note)."""
+    if item.follow_up != FollowUpChoices.OPEN:
+        raise ValidationError(_('This object has no open follow-up.'))
+    if not (note or '').strip():
+        raise ValidationError({'note': _('Say what was done.')})
+    item.snapshot()
+    item.follow_up = FollowUpChoices.DONE
+    item.follow_up_note = note.strip()[:500]
+    item.follow_up_at = timezone.now()
+    item.follow_up_by = actor or _name(user)
+    item.save()
+    _event(item.review, EventActionChoices.FOLLOW_UP_CLOSED, user, item, f'{item.object_repr}: {item.follow_up_note}',
+           actor=actor)
+    return item
+
+
+def mark_scope(item, state):
+    """Flag an object of an open review as no longer in scope, or deleted before its decision."""
+    if item.scope_state == state:
+        return
+    item.snapshot()
+    item.scope_state = state
+    item.scope_changed_at = timezone.now()
+    item.save()
+    label = dict(ScopeChoices)[state]
+    _event(item.review, EventActionChoices.SCOPE, item=item, actor='system', detail=f'{item.object_repr}: {label}')
+
+
+def record_review(policy, obj, user, decision, comment='', checks=()):
+    """
+    "Mark Reviewed" under a one-object-per-review policy: open a review of
+    `obj`, decide and complete it, all at once. Who may review is checked
+    by the caller (status.can_review).
+    """
+    from .bundles import facts_for, key_for
+
+    with transaction.atomic():
+        review = Review.objects.create(
+            policy=policy,
+            name=f'{policy.name}: {obj}'[:200],
+            bundle_key=key_for(policy, obj),
+            bundle_type=ContentType.objects.get_for_model(obj),
+            bundle_id=obj.pk,
+            bundle_repr=str(obj)[:200],
+            due_date=timezone.localdate(),
+            opened_by=_name(user),
+            checklist=list(policy.checklist),
+            instructions=policy.instructions,
+            reviewer_group=policy.reviewer_group,
+        )
+        item = ReviewItem.objects.create(
+            review=review, policy=policy, object_type=ContentType.objects.get_for_model(obj), object_id=obj.pk,
+            object_repr=str(obj)[:200], facts=facts_for(policy, obj),
+        )
+        _event(review, EventActionChoices.OPENED, user, detail=_('Marked reviewed.'))
+        # The reviewer was checked by the caller against the policy and the object.
+        item.snapshot()
+        review.snapshot()
+        item.decision = decision
+        item.comment = (comment or '').strip()
+        item.checks = _checks(review.checklist, checks)
+        item.decided_by = user if user and user.is_authenticated else None
+        item.decided_by_name = _name(user)
+        item.decided_at = timezone.now()
+        item.object_data = _object_data(obj)
+        item.follow_up = FollowUpChoices.OPEN if decision in DecisionChoices.FOLLOW_UP else FollowUpChoices.NONE
+        item.full_clean()
+        item.save()
+        if item.decided_by is not None:
+            check_saved(user, 'change', item)
+        _event(review, EventActionChoices.DECIDED, user, item, f'{item.object_repr}: {item.get_decision_display()}')
+        review.status = RoundStatusChoices.COMPLETED
+        review.completed_at = item.decided_at
+        review.completed_by = item.decided_by_name
+        review.save()
+        _event(review, EventActionChoices.COMPLETED, user)
+        _journal(item, obj, item.decided_by)
+    return item

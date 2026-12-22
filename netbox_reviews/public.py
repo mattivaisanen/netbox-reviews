@@ -27,12 +27,15 @@ __all__ = (
     'STATUS_NEVER',
     'STATUS_OK',
     'STATUS_OVERDUE',
+    'open_review_for',
     'review_status',
 )
 
 #: 2: findings and exceptions were removed (register_finding,
 #: active_exception_for, exception_add_url, EXCEPTION_*).
-API_VERSION = 2
+#: 3: reviews have rounds. ReviewStatus.open_review_id and
+#: open_review_for() were added; nothing was removed.
+API_VERSION = 3
 
 #: ReviewStatus.status values. Equal to choices.ReviewStatusChoices
 #: (checked by tests/test_public.py).
@@ -55,15 +58,18 @@ class ReviewStatus:
     due: date
     #: One of the STATUS_* values.
     status: str
+    #: The open review the object is in under this policy, or None.
+    open_review_id: int | None = None
 
     @property
     def overdue(self):
         return self.status == STATUS_OVERDUE
 
 
-def review_status(obj):
+def review_status(obj, user=None):
     """[ReviewStatus] for every enabled review policy that covers `obj`
-    (empty if none does)."""
+    (empty if none does). Give `user` when showing the result to someone:
+    policies and open reviews they may not view are then left out."""
     from .status import states_for
 
     if obj is None or obj.pk is None:
@@ -76,7 +82,27 @@ def review_status(obj):
             reviewed_by=state.reviewed_by.username if state.reviewed_by else '',
             due=state.due,
             status=state.status,
+            open_review_id=state.open_item.review_id if state.open_item else None,
         )
-        for state in states_for(obj)
+        for state in states_for(obj, user)
     ]
+
+
+def open_review_for(obj, user=None):
+    """(review name, URL) of each open review `obj` is in, under any policy.
+    With `user`, only those the user may view."""
+    from django.contrib.contenttypes.models import ContentType
+
+    from .choices import RoundStatusChoices
+    from .models import ReviewItem
+
+    if obj is None or obj.pk is None:
+        return []
+    items = ReviewItem.objects.filter(
+        object_type=ContentType.objects.get_for_model(obj), object_id=obj.pk,
+        review__status=RoundStatusChoices.OPEN,
+    ).select_related('review')
+    if user is not None:
+        items = items.restrict(user, 'view')
+    return [(item.review.name, item.get_absolute_url()) for item in items]
 

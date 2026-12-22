@@ -1,0 +1,40 @@
+{% extends 'generic/_base.html' %}
+{% load helpers %}
+{% load render_table from django_tables2 %}
+{% load i18n %}
+
+{% block title %}{% trans "My Reviews" %}{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+  <h2 class="card-header">{% blocktrans count counter=review_count %}{{ counter }} open review{% plural %}{{ counter }} open reviews{% endblocktrans %}</h2>
+  <div class="table-responsive">{% render_table table 'inc/table.html' %}</div>
+</div>
+
+<div class="card">
+  <h2 class="card-header">{% trans "Single Objects Due" %}</h2>
+  <table class="table table-hover">
+    <thead>
+      <tr><th>{% trans "Object" %}</th><th>{% trans "Policy" %}</th><th>{% trans "Last reviewed" %}</th><th>{% trans "Due" %}</th><th>{% trans "Status" %}</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for row in page.object_list %}
+        <tr>
+          <td>{{ row.object|linkify }}</td>
+          <td>{{ row.policy|linkify }}</td>
+          <td>{% if row.object.review_last %}{{ row.object.review_last|isodate }} <span class="text-secondary">{{ row.object.review_by }}</span>{% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}</td>
+          <td>{{ row.object.review_due|isodate }}</td>
+          <td>{% include 'netbox_reviews/inc/status_badge.html' with item=row %}</td>
+          <td class="text-end">
+            <a href="{% url 'plugins:netbox_reviews:record_review' %}?object_type={{ row.policy.object_type_id }}&pk={{ row.object.pk }}&policy={{ row.policy.pk }}&return_url={{ request.get_full_path|urlencode }}"
+               class="btn btn-sm btn-outline-primary"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Mark Reviewed" %}</a>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="text-center text-muted">&mdash; {% trans "Nothing due" %} &mdash;</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'netbox_reviews/inc/pager.html' %}
+{% endblock %}

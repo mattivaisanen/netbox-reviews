@@ -60,7 +60,7 @@
   {% endif %}
 
   <div class="field-group my-3">
-    {% render_field form.result %}
+    {% render_field form.decision %}
     {% render_field form.comment %}
   </div>
   {% if form.non_field_errors or form.pk.errors %}
@@ -69,7 +69,7 @@
 
   <div class="text-end my-3">
     <a href="{{ return_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
-    <button type="submit" class="btn btn-primary"><i class="mdi mdi-check"></i> {% trans "Record review" %}</button>
+    <button type="submit" class="btn btn-primary"><i class="mdi mdi-check"></i> {% trans "Mark Reviewed" %}</button>
   </div>
 </form>
 {% endblock %}

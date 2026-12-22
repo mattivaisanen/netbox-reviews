@@ -5,7 +5,7 @@
 {% else %}
   <div class="list-group list-group-flush">
     {% for key, label, color, count in totals %}
-      <a href="{% if mine %}{% url 'plugins:netbox_reviews:my_reviews' %}?mine=on&status={{ key }}{% else %}{% url 'plugins:netbox_reviews:status_report' %}?status={{ key }}{% endif %}"
+      <a href="{% url 'plugins:netbox_reviews:status_report' %}?status={{ key }}{% if mine %}&mine=on{% endif %}"
          class="list-group-item list-group-item-action px-1 py-2 d-flex justify-content-between align-items-center">
         <span>{{ label }}</span>
         <span class="badge text-bg-{% if count %}{{ color }}{% else %}secondary{% endif %}">{{ count }}</span>

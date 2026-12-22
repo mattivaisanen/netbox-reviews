@@ -1,0 +1,43 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load i18n %}
+
+{% block extra_controls %}{% include 'netbox_reviews/inc/review_controls.html' %}{% endblock %}
+
+{% block content %}
+<div class="card mb-3">
+  <div class="card-body d-flex flex-wrap gap-2 align-items-center">
+    <a href="{% url 'plugins:netbox_reviews:review_report' pk=object.pk %}?format=print" target="_blank" class="btn btn-outline-secondary">
+      <i class="mdi mdi-printer" aria-hidden="true"></i> {% trans "Printable Report / PDF" %}
+    </a>
+    {% if excel %}
+      <a href="{% url 'plugins:netbox_reviews:review_report' pk=object.pk %}?format=xlsx" class="btn btn-outline-secondary"><i class="mdi mdi-download" aria-hidden="true"></i> {% trans "Export Excel" %}</a>
+    {% endif %}
+    <a href="{% url 'plugins:netbox_reviews:review_report' pk=object.pk %}?format=csv" class="btn btn-outline-secondary"><i class="mdi mdi-download" aria-hidden="true"></i> {% trans "Export CSV" %}</a>
+    <span class="ms-auto text-secondary">{% trans "Report ID" %} <code>{{ report_id }}</code></span>
+  </div>
+</div>
+<div class="row mb-3">
+  <div class="col col-md-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Summary" %}</h2>
+      {% include 'netbox_reviews/inc/report_header.html' %}
+    </div>
+  </div>
+  <div class="col col-md-6">
+    <div class="card">
+      <h2 class="card-header">{% trans "Timeline" %}</h2>
+      <table class="table table-hover">
+        <thead><tr><th>{% trans "Step" %}</th><th>{% trans "Date" %}</th><th>{% trans "By" %}</th></tr></thead>
+        {% for step, when, by in timeline %}<tr><td>{{ step }}</td><td>{{ when }}</td><td>{{ by|placeholder }}</td></tr>{% endfor %}
+      </table>
+    </div>
+    <div class="card">
+      <h2 class="card-header">{% trans "Outcome" %}</h2>
+      <table class="table table-hover attr-table">
+        {% for label, count in outcome %}<tr><th scope="row">{{ label }}</th><td>{{ count }}</td></tr>{% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

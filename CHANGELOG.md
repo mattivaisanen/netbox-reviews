@@ -1,6 +1,84 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-22)
+
+Reviews now cover a set of objects at once, and AD Group Review
+(`netbox-group-review`) is part of this plugin.
+
+New:
+
+- Reviews as a round over a bundle of objects: one review per owner by
+  default, or per any relation, per policy or per object. Reviews open on
+  schedule (or by hand), with a fixed list of objects.
+- Guided reviewing: **Continue** and **Submit and Next** through the
+  objects, a checklist per object, and bulk approve for objects with no
+  failed check (when the policy allows it).
+- Decisions *Approve*, *Corrected*, *Issue found* and *Remove*; the last
+  two open a follow-up, closed by hand or automatically.
+- Review tabs: Objects, Audit trail and Report. A printable report with a
+  summary, timeline, outcome, audit trail, signature lines and a SHA-256
+  checksum; CSV and Excel downloads.
+- Audit summary: Excel export and an audit pack (ZIP with every report).
+- Sources: Active Directory groups and their members, synced on a
+  schedule; group membership access reviews.
+- When adding directory groups, choose if their first review opens now or
+  at a set time. Groups without a time follow the policy's schedule.
+- Policy settings: reminder days, escalation group, follow-up days,
+  retired statuses, block self-review, bulk approve.
+- Event types Review opened, Review completed, Follow-up open, Source
+  sync failed and Review policy filter broken.
+- A policy whose filter stops working is marked on its page, Review
+  status and Audit summary, and its groups are told every day.
+- `import_group_review` command that copies AD Group Review's data. It has
+  a dry run, and nothing is copied until you run it.
+- REST API: `review_count` on policies, and `status/` in the API schema.
+- Reviewers are warned about accounts that have not logged on for
+  `stale_logon_days`.
+- Policy filters accept custom fields (`cf_...`).
+- `sync_timeout` setting, and `manage.py` commands warn about wrong values
+  in `configuration.py`.
+- Optional extras `ad` (python-ldap) and `excel` (openpyxl).
+
+Changed:
+
+- Existing reviews become completed one-object reviews, and existing
+  policies keep reviewing one object at a time. Results *Confirmed* and
+  *Issues found* are now *Approve* and *Issue found*.
+- Permission to decide is now `change` on review objects; existing
+  permissions are carried over.
+- REST API: `reviews` are now review rounds; single decisions are under
+  `review-objects`, which still accepts the old fields on `POST`.
+  `POST` to `reviews` still marks an object reviewed.
+- REST API: a policy's `checklist` still accepts the text it was in 0.1.0
+  and saves it as `instructions`.
+- REST API: `decide`, `complete`, `cancel` and `sync` no longer need the
+  add permission, only the one in the readme.
+- Passwords, keys and other secrets are left out of the object data kept
+  with a decision, and upgrading removes them from existing decisions.
+  The data is shown only to users who may view the object, and is `null`
+  in the REST API for others and in webhooks.
+- Permissions limited to some policies or reviews are followed everywhere.
+- A reviewer with several objects due gets one notification per policy.
+- Buttons, colors and menu names follow NetBox and are the same on every
+  page: **Filter** and **Clear** above the reports, gray export buttons, and
+  yellow for *Pending*. The menu uses the same names as the pages.
+- `history/` and `record/` addresses lead to the new pages.
+- `netbox_reviews.public` API version 3: `open_review_id`,
+  `open_review_for()` and an optional `user` argument.
+
+Fixed:
+
+- Deleting a review failed.
+- An object matching a filter in several ways was counted several times.
+- The Reviews column of the policy list showed an internal name.
+- Text starting with `=`, `+`, `-` or `@` was exported as a formula.
+- A wrong address on Mark Reviewed gave a server error.
+- A failing notice stopped the ones after it and was never sent.
+
+Upgrading: run `migrate`. Users of AD Group Review follow
+[docs/upgrade-from-group-review.md](docs/upgrade-from-group-review.md).
+
+### Earlier changes in 0.2.0
 
 New:
 

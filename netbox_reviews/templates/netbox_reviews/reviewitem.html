@@ -1,0 +1,145 @@
+{% extends 'generic/object.html' %}
+{% load helpers %}
+{% load plugins %}
+{% load form_helpers %}
+{% load i18n %}
+
+{% block breadcrumbs %}
+  {{ block.super }}
+  <li class="breadcrumb-item"><a href="{{ review.get_absolute_url }}">{{ review }}</a></li>
+{% endblock %}
+
+{% block subtitle %}
+  <div class="text-secondary">
+    {% blocktrans with position=position total=total pending=pending_count %}Object {{ position }} of {{ total }} · {{ pending }} left to decide{% endblocktrans %}
+  </div>
+{% endblock %}
+
+{% block content %}
+{% if stale_logon %}<div class="alert alert-warning">{% blocktrans with days=stale_logon %}This account last logged on {{ days }} days ago.{% endblocktrans %}</div>{% endif %}
+<div class="row mb-3">
+  <div class="col col-md-5">
+    <div class="card">
+      <h2 class="card-header">{% trans "Object" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr>
+          <th scope="row">{% trans "Object" %}</th>
+          <td>{% if live_object %}{{ live_object|linkify }}{% else %}{{ object.object_repr }} <span class="text-secondary">({% trans "deleted" %})</span>{% endif %}</td>
+        </tr>
+        <tr><th scope="row">{% trans "Object type" %}</th><td>{{ object.object_type.name|bettertitle }}</td></tr>
+        {% for label, value in object.facts %}<tr><th scope="row">{{ label }}</th><td>{{ value|placeholder }}</td></tr>{% endfor %}
+        {% if object.scope_state != 'in_scope' %}<tr><th scope="row">{% trans "Scope" %}</th><td>{% badge object.get_scope_state_display bg_color=object.get_scope_state_color %}</td></tr>{% endif %}
+      </table>
+    </div>
+    <div class="card">
+      <h2 class="card-header">{% trans "History" %}</h2>
+      <table class="table table-hover attr-table">
+        <tr>
+          <th scope="row">{% trans "Last review" %}</th>
+          <td>{% if previous %}<a href="{{ previous.get_absolute_url }}">{{ previous.review.completed_at|isodate }}</a> · {{ previous.decided_by_name }} · {{ previous.get_decision_display }}{% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}</td>
+        </tr>
+        {% if changes is not None %}
+          <tr><th scope="row">{% trans "Changes since" %}</th><td>{{ changes }}</td></tr>
+          <tr><th scope="row">{% trans "Changed since this review opened" %}</th><td>{% if changes_in_review %}<span class="text-warning">{{ changes_in_review }}</span>{% else %}0{% endif %}</td></tr>
+        {% endif %}
+      </table>
+    </div>
+    {% if review.instructions %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Instructions" %}</h2>
+        <div class="card-body">{{ review.instructions|markdown }}</div>
+      </div>
+    {% endif %}
+  </div>
+  <div class="col col-md-7">
+    {% if form %}
+      <form method="post">
+        {% csrf_token %}
+        {{ form.version }}
+        {% if self_review %}<div class="alert alert-warning">{% trans "This is your own access: another reviewer must decide." %}</div>{% endif %}
+        {% if form.check_fields %}
+          <div class="card">
+            <h2 class="card-header">{% trans "Checklist" %}</h2>
+            <table class="table table-hover">
+              {% for field in form.check_fields %}
+                <tr>
+                  <td>{{ field.label }}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</td>
+                  <td class="text-end text-nowrap">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="{{ field.label }}">
+                      {% for radio in field %}
+                        {{ radio.tag }}
+                        <label class="btn {% if radio.data.value == 'pass' %}btn-outline-success{% elif radio.data.value == 'fail' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                      {% endfor %}
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </table>
+          </div>
+        {% endif %}
+        <div class="card">
+          <h2 class="card-header">{% trans "Decision" %}</h2>
+          <div class="card-body">
+            <div class="btn-group mb-2" role="group" aria-label="{% trans 'Decision' %}">
+              {% for radio in form.decision %}
+                {{ radio.tag }}
+                <label class="btn {% if radio.data.value == 'approve' %}btn-outline-success{% elif radio.data.value == 'corrected' %}btn-outline-primary{% elif radio.data.value == 'issue' %}btn-outline-warning{% else %}btn-outline-danger{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+              {% endfor %}
+            </div>
+            {% for error in form.decision.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+            {% render_field form.comment %}
+            {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="card-footer text-end">
+            <a href="{{ review.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Back to Review" %}</a>
+            <button type="submit" name="_save" class="btn btn-outline-primary">{% trans "Save" %}</button>
+            <button type="submit" name="_next" class="btn btn-primary"><i class="mdi mdi-skip-next" aria-hidden="true"></i> {% trans "Submit and Next" %}</button>
+          </div>
+        </div>
+      </form>
+    {% else %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Decision" %}</h2>
+        <table class="table table-hover attr-table">
+          <tr><th scope="row">{% trans "Decision" %}</th><td>{% badge object.get_decision_display bg_color=object.get_decision_color %}</td></tr>
+          <tr><th scope="row">{% trans "Comment" %}</th><td>{{ object.comment|placeholder|linebreaksbr }}</td></tr>
+          <tr><th scope="row">{% trans "Decided by" %}</th><td>{{ object.decided_by_name|placeholder }}</td></tr>
+          <tr><th scope="row">{% trans "Decided at" %}</th><td>{{ object.decided_at|isodatetime|placeholder }}</td></tr>
+          {% if object.change_count %}<tr><th scope="row">{% trans "Changes" %}</th><td>{{ object.change_count }}</td></tr>{% endif %}
+        </table>
+      </div>
+      {% if object.checks %}
+        <div class="card">
+          <h2 class="card-header">{% trans "Checklist" %}</h2>
+          <table class="table table-hover">
+            {% for check, answer, color in object.get_checks_display %}<tr><td>{{ check }}</td><td class="text-end">{% badge answer bg_color=color %}</td></tr>{% endfor %}
+          </table>
+        </div>
+      {% endif %}
+    {% endif %}
+    {% if object.follow_up != 'none' %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Follow-up" %}</h2>
+        <table class="table table-hover attr-table">
+          <tr><th scope="row">{% trans "Status" %}</th><td>{% badge object.get_follow_up_display bg_color=object.get_follow_up_color %}</td></tr>
+          {% if object.follow_up_at %}
+            <tr><th scope="row">{% trans "Closed" %}</th><td>{{ object.follow_up_at|isodatetime }} · {{ object.follow_up_by }}</td></tr>
+            <tr><th scope="row">{% trans "Note" %}</th><td>{{ object.follow_up_note }}</td></tr>
+          {% endif %}
+        </table>
+        {% if can_close_follow_up %}
+          <div class="card-footer text-end">
+            <a href="{% url 'plugins:netbox_reviews:reviewitem_close_follow_up' pk=object.pk %}" class="btn btn-sm btn-outline-primary">{% trans "Close Follow-up" %}</a>
+          </div>
+        {% endif %}
+      </div>
+    {% endif %}
+    {% if show_data %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Object Data When Decided" %}</h2>
+        <div class="card-body"><pre class="change-data">{{ object.object_data|json }}</pre></div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

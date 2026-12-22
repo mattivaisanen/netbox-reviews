@@ -17,24 +17,86 @@ How the plugin is put together, and why.
   or group. `prepare_reviews_uninstall` cleans up the rows in
   NetBox's tables that point at this plugin.
 - **No database queries at startup.** `ready()` only imports the modules
-  that register the job and widget.
+  that register jobs, filtersets and the widget.
+- **Optional libraries are imported lazily.** `python-ldap` only inside
+  the AD connector, `openpyxl` only for Excel downloads.
+
+## Data model
+
+- `ReviewPolicy`: which objects (type + filter), how often, by whom, and
+  how they are grouped (`bundle_by`).
+- `Review`: one review of one bundle (`bundle_key`: `''` for all objects,
+  `'<field>:<pk>'` per relation, `'object:<pk>'` per object). At most one
+  open review per policy and bundle (constraint).
+- `ReviewItem`: one object in a review, with its decision, checklist
+  answers, facts (data shown to the reviewer) and follow-up. Was `Review`
+  before 0.2.0 (migration 0005 renames it; 0006 wraps old rows in
+  completed one-object reviews).
+- `ReviewEvent`: the audit trail, append-only.
+- `Source`, `DirectoryGroup`, `DirectoryAccount`, `DirectoryMembership`:
+  data read from directories. A removed membership keeps its row with
+  `removed_at` set. `DirectoryGroup.first_review_at` replaces the policy's
+  first due date for that group until its first review is completed. The
+  15-minute source job opens these reviews.
 
 ## Module map
 
 | Module | Responsibility |
 |---|---|
-| `models.py` | `ReviewPolicy` (NetBox model), `Review` (change-logged only, append-only), `SentNotice`. |
-| `filters.py` | A policy's filter: the model's own NetBox FilterSet run on the stored query string (`covered_objects()`), validation (`filter_error()`), and which object types may be used. |
-| `status.py` | `annotate()`: last review, due date and status for every covered object in one query. Who may review (`can_review()`, `reviewable_q()`, `reviewers()`). |
-| `recording.py` | Saving a review: the row, the object's data, the journal entry. |
-| `reports.py` | Data behind the Review Status and Audit Summary pages; CSV output. |
-| `jobs.py` | The daily system job: notices, each sent once. |
-| `event_types.py` | The plugin's NetBox event types, registered on import. |
+| `models/` | The models above, plus `SentNotice`. |
+| `bundles.py` | Grouping covered objects into bundles, opening reviews, the schedule. |
+| `recording.py` | Every change to a review: decide, complete, cancel, follow-ups, one-object reviews. Writes events and journal entries. |
+| `status.py` | Due dates and status per object in one query; who may decide. |
+| `notices.py` | Notifications and Event Rule events, each sent once. |
+| `jobs.py` | The daily system job: open due reviews, scope checks, follow-ups, notices. |
+| `filters.py` | A policy's filter: the model's own FilterSet on the stored query string. |
+| `reports.py` | Report rows, checksum, CSV/Excel, audit pack. |
+| `sources/` | Connector interface (`__init__.py`), AD connector (`ad.py`), settings (`config.py`), sync into the directory tables (`sync.py`), sync jobs. |
+| `settings.py` | Reads and checks `PLUGINS_CONFIG`. |
+| `access.py` | Permission checks on single objects, and who may see an object's saved data. |
+| `redact.py` | Which fields count as secrets and are never copied into a review. |
+| `importer.py` | Copy of AD Group Review's data (`import_group_review`). |
 | `public.py` | The stable interface for other plugins. |
-| `template_content.py` | The Reviews panel on object pages and **Mark Reviewed** above lists. |
-| `widgets.py` | The Reviews dashboard widget. |
-| `views.py`, `forms.py`, `filtersets.py`, `tables.py`, `urls.py`, `navigation.py`, `api/` | Standard NetBox UI and REST API. |
-| `management/commands/prepare_reviews_uninstall.py` | Removes rows that would break NetBox pages once the plugin is gone. |
+| `views/`, `forms.py`, `filtersets.py`, `tables.py`, `urls.py`, `navigation.py`, `api/` | Standard NetBox UI and REST API. |
+
+## Adding a kind of source
+
+Write a `Connector` subclass (see `sources/__init__.py`) with
+`find_groups`, `fetch_group` and `fetch_members`, add it to `CONNECTORS`
+and its kind to `SourceKindChoices`. Sync, pages and follow-ups are
+shared.
+
+## Facts and hooks on reviewed models
+
+A reviewed model can define, all optional:
+
+- `review_facts()`: label/value pairs shown to the reviewer and kept with
+  the decision;
+- `review_account_name()`: the account behind the object, for
+  block-self-review;
+- `review_removed()`: a note when the object counts as removed, which
+  closes a *Remove* follow-up.
+
+## The object's saved data
+
+Each decision keeps the object's data in `ReviewItem.object_data`, without
+fields named like secrets (`redact.py`). It must not be named `snapshot`,
+a method NetBox calls on every change-logged object; only the REST API
+field keeps that name. Users see it if they may view the object, or, once
+it is deleted, every object of its type.
+
+## When a directory read cannot be trusted
+
+A member missing from a sync counts as removed, so a doubtful read raises
+an error and changes nothing:
+
+- a timeout or lost connection fails the group; only "no such object", "no
+  access" and referrals to another domain keep a member by its DN;
+- an account that can only be read by DN is matched to the known account
+  with that DN;
+- AD leaves out the member list both for an empty group and when it may
+  not be read. If accounts still name the group in `memberOf`, it is an
+  error. If those are hidden too, the two cannot be told apart.
 
 ## Review status in the database
 
@@ -51,12 +113,12 @@ So lists can be filtered, counted and paged in the database. The Review
 Status page chains the querysets of several policies (`ChainedRows`) and
 pages through them with Django's paginator without loading every row.
 
-## Who may review
+## Who may decide
 
-`add_review` permission, plus one of: superuser, member of the policy's
-reviewer group, member of the object's NetBox owner (its users or groups),
-or the policy has no group and the object no owner. Models without an
-`owner` field only use the group.
+`change_reviewitem` permission, plus one of: superuser, the review's
+reviewer, a member of its reviewer group or owner (copied from the bundle
+or policy when the review opens), or the owner of the object itself. A
+review naming nobody is open to anyone with the permission.
 
 ## Why there are no findings or exceptions
 
@@ -75,8 +137,12 @@ no longer exists.
 |---|---|---|
 | `netbox.registry['filtersets']` | Find a model's FilterSet for policy filters. | `filters.py` |
 | `ObjectType.objects.with_feature('bookmarks')` | Which object types are offered (real NetBox objects). | `filters.py` |
-| `utilities.serialization.serialize_object` / `serialize_object()` | The object's data saved with each review. | `recording.py` |
-| `extras.events.EventContext`, `flush_events` | Fire Event Rules from the daily job. | `jobs.py` |
+| `utilities.serialization.serialize_object` / `serialize_object()` | The object's data saved with each decision. | `recording.py` |
+| `user._object_perm_cache`, `qs_filter_from_constraints` | Whether a view permission has constraints, for data of deleted objects. | `access.py` |
+| `TokenPermissions` | Other permissions than "add" for API actions. | `api/views.py` |
+| `utilities.filtersets.register_filterset` | Policy filters on this plugin's own models. | `filtersets.py` |
+| `core.models.JobsMixin` | Sync jobs attached to a source. | `models/directory.py` |
+| `extras.events.EventContext`, `flush_events` | Fire Event Rules from the daily job. | `notices.py` |
 | `users.models.Owner` | Object owners may review. | `status.py` |
 | List page's template context passes the model as `object` (class or empty instance). | **Mark Reviewed** above lists. | `template_content.py` |
 
@@ -86,4 +152,6 @@ no longer exists.
 cd /opt/netbox/netbox && python manage.py test netbox_reviews
 ```
 
-Every behavior change gets a test. Sites are used as the reviewed objects.
+Sites are the reviewed objects; sources use a fake connector. The suite
+is kept small to save CI minutes. Pull requests test the newest NetBox only:
+run the workflow by hand before a release to test 4.7.0 too.
