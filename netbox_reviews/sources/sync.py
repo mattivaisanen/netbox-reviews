@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
+from rq.timeouts import JobTimeoutException
 
 from netbox.context import current_request
 
@@ -128,6 +129,8 @@ def add_groups(source, entries, **settings):
             if group.under_review:
                 try:
                     sync_group_members(group, connector, result)
+                except JobTimeoutException:
+                    raise
                 except Exception as error:
                     logger.exception('Syncing members of %s failed', group)
                     result.errors.append(f'{group}: {error}')
@@ -225,11 +228,23 @@ def sync_source(source, groups=None, refresh=True):
                     continue
                 try:
                     sync_group_members(group, connector, result)
+                except JobTimeoutException:
+                    raise
                 except Exception as error:
                     logger.exception('Syncing members of %s failed', group)
                     result.errors.append(f'{group}: {error}')
+    except JobTimeoutException:
+        result.errors.append('The sync took longer than the sync_timeout setting allows and was stopped.')
+        _finish(source, result)
+        raise
     except Exception as error:
         result.errors.append(str(error))
+    _finish(source, result)
+    return result
+
+
+def _finish(source, result):
+    """Record when the source was synced and what went wrong."""
     source.last_sync = timezone.now()
     source.last_error = '\n'.join(result.errors)[:4000]
     with system_writes():
@@ -237,4 +252,3 @@ def sync_source(source, groups=None, refresh=True):
     if result.errors:
         from ..notices import source_sync_failed
         source_sync_failed(source, source.last_error)
-    return result

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-22)
 
 Reviews now cover a set of objects at once, and AD Group Review
 (`netbox-group-review`) is part of this plugin.
@@ -29,7 +29,12 @@ New:
   status and Audit summary, and its groups are told every day.
 - `import_group_review` command that copies AD Group Review's data. It has
   a dry run, and nothing is copied until you run it.
-- REST API: `review_count` on policies.
+- REST API: `review_count` on policies, and `status/` in the API schema.
+- Reviewers are warned about accounts that have not logged on for
+  `stale_logon_days`.
+- Policy filters accept custom fields (`cf_...`).
+- `sync_timeout` setting, and `manage.py` commands warn about wrong values
+  in `configuration.py`.
 - Optional extras `ad` (python-ldap) and `excel` (openpyxl).
 
 Changed:
@@ -61,6 +66,8 @@ Fixed:
 - Deleting a review failed.
 - An object matching a filter in several ways was counted several times.
 - The Reviews column of the policy list showed an internal name.
+- Text starting with `=`, `+`, `-` or `@` was exported as a formula.
+- A wrong address on Mark reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
 
 Upgrading: run `migrate`. Users of AD Group Review follow

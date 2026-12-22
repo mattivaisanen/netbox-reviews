@@ -20,7 +20,6 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from netbox.plugins.utils import get_plugin_config
 from utilities.serialization import serialize_object
 
 from .access import check_saved
@@ -29,6 +28,7 @@ from .choices import (
 )
 from .models import Review, ReviewEvent, ReviewItem
 from .redact import without_secrets
+from .settings import get_setting
 from .status import can_decide, is_self_review
 
 logger = logging.getLogger('netbox_reviews.recording')
@@ -54,7 +54,7 @@ def _object_data(obj):
 
 def _journal(item, obj, user):
     """A journal entry on the object, if it keeps a journal."""
-    if not get_plugin_config('netbox_reviews', 'journal') or not hasattr(obj, 'journal_entries'):
+    if not get_setting('journal') or not hasattr(obj, 'journal_entries'):
         return
     from extras.models import JournalEntry
 

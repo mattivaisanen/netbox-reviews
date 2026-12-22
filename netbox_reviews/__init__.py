@@ -31,6 +31,8 @@ class NetBoxReviewsConfig(PluginConfig):
         'sources': {},
         # Highlight accounts with no logon in this many days when reviewing.
         'stale_logon_days': 90,
+        # Seconds one sync of a source may take in the background worker.
+        'sync_timeout': 1800,
         # Signature lines at the end of the printable review report.
         'signature_lines': ['Reviewer, date', 'Approved by, date'],
     }
@@ -42,10 +44,10 @@ class NetBoxReviewsConfig(PluginConfig):
     def ready(self):
         super().ready()
 
-        # Registers the background jobs, the dashboard widget and the
-        # filtersets (policies filter this plugin's models through them,
+        # Registers the background jobs, the dashboard widget, the
+        # settings check and the filtersets (policies filter this plugin's models through them,
         # also in the background worker, which loads no URLs).
-        from . import filtersets, jobs, widgets  # noqa: F401
+        from . import filtersets, jobs, settings, widgets  # noqa: F401
         from .sources import jobs as source_jobs  # noqa: F401
 
 

@@ -5,6 +5,7 @@ from unittest import mock
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from django.utils import timezone
+from rq.timeouts import JobTimeoutException
 
 from ..bundles import bundle_keys, open_review
 from ..choices import DecisionChoices, FollowUpChoices
@@ -114,3 +115,11 @@ class SyncTests(TestCase):
         FakeConnector.members = [account('bob', 2)]
         self.assertEqual(sync_source(self.source).members_removed, 0)
         self.assertEqual(DirectoryAccount.objects.get().external_id, str(account('bob', 2).object_guid))
+
+    def test_timeout_stops_the_sync_and_is_recorded(self):
+        add_groups(self.source, [GROUP], policy=self.policy)
+        with mock.patch.object(FakeConnector, 'fetch_members', side_effect=JobTimeoutException), \
+                self.assertRaises(JobTimeoutException):
+            sync_source(self.source)
+        self.source.refresh_from_db()
+        self.assertIn('sync_timeout', self.source.last_error)

@@ -9,6 +9,7 @@ settings. status/ is a read-only view of computed data.
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status as http_status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -216,6 +217,13 @@ class ReviewStatusView(APIView):
     under every policy that covers it."""
     permission_classes = [IsAuthenticatedOrLoginNotRequired]
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter('object_type', str, required=True, description='For example dcim.device'),
+            OpenApiParameter('object_id', int, required=True),
+        ],
+        responses=serializers.ReviewStatusSerializer(many=True),
+    )
     def get(self, request):
         if not request.user.has_perm('netbox_reviews.view_reviewpolicy'):
             raise PermissionDenied()

@@ -9,7 +9,7 @@ from users.api.serializers import GroupSerializer, OwnerSerializer, UserSerializ
 from ..access import items_with_visible_data
 from ..choices import (
     AccountTypeChoices, CheckResultChoices, DecisionChoices, FollowUpChoices, MemberSinceSourceChoices,
-    RoundStatusChoices, ScopeChoices, SourceKindChoices,
+    ReviewStatusChoices, RoundStatusChoices, ScopeChoices, SourceKindChoices,
 )
 from ..filters import reviewable_types
 from ..models import (
@@ -139,6 +139,17 @@ class CloseSerializer(serializers.Serializer):
     """Input of complete/ (comment) and cancel/ (reason)."""
     comment = serializers.CharField(required=False, allow_blank=True, default='')
     reason = serializers.CharField(required=False, allow_blank=True, default='')
+
+
+class ReviewStatusSerializer(serializers.Serializer):
+    """Output of GET status/: where an object stands under one policy."""
+    policy = serializers.IntegerField()
+    policy_name = serializers.CharField()
+    last_reviewed = serializers.DateTimeField(allow_null=True)
+    reviewed_by = serializers.CharField()
+    due = serializers.DateField()
+    status = serializers.ChoiceField(choices=ReviewStatusChoices)
+    open_review = serializers.IntegerField(allow_null=True)
 
 
 #

@@ -16,6 +16,7 @@
 {% endblock %}
 
 {% block content %}
+{% if stale_logon %}<div class="alert alert-warning">{% blocktrans with days=stale_logon %}This account last logged on {{ days }} days ago.{% endblocktrans %}</div>{% endif %}
 <div class="row mb-3">
   <div class="col col-md-5">
     <div class="card">

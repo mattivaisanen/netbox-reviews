@@ -21,7 +21,6 @@ from django.utils import timezone
 from core.models import ObjectType
 from extras.events import EventContext, flush_events
 from extras.models import Notification
-from netbox.plugins.utils import get_plugin_config
 
 from .choices import FollowUpChoices, RoundStatusChoices
 from .event_types import (
@@ -30,6 +29,7 @@ from .event_types import (
 from .filters import policy_problem
 from .models import Review, ReviewItem, ReviewPolicy, SentNotice
 from .models.reviews import BUNDLE_OBJECT
+from .settings import get_setting
 from .status import annotate, review_reviewers, reviewers
 
 logger = logging.getLogger('netbox_reviews.notices')
@@ -64,7 +64,7 @@ def _group_users(group_id):
 
 def _bell(obj, event_type, users):
     """Bell notifications for `users`, if the setting is on."""
-    if not get_plugin_config(APP, 'notifications'):
+    if not get_setting('notifications'):
         return
     content_type = ContentType.objects.get_for_model(obj)
     with transaction.atomic():

@@ -52,7 +52,9 @@ def annotate(policy, queryset=None, today=None):
     tz = timezone.get_current_timezone()
     due = Coalesce(
         Cast(
-            ExpressionWrapper(TruncDate('review_last', tzinfo=tz) + Value(policy.interval), output_field=DateTimeField()),
+            ExpressionWrapper(
+                TruncDate('review_last', tzinfo=tz) + Value(policy.interval), output_field=DateTimeField(),
+            ),
             DateField(),
         ),
         Value(policy.first_review_due, output_field=DateField()),

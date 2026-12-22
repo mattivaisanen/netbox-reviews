@@ -1,57 +1,45 @@
 # netbox-reviews
 
-A NetBox plugin for recurring reviews: someone checks a set of objects on
-a schedule, decides about each one, and the plugin keeps the record an
-auditor asks for.
+This plugin makes sure someone regularly checks that what is in NetBox is
+still right, and keeps proof that they did. It can also check who belongs
+to which Active Directory group. It is for teams that must keep their
+records correct, or show an auditor who reviewed what and when.
 
-Two kinds of review share the same screens, notices and reports:
+You choose what is checked, how often and by whom. When it is time, NetBox
+tells the reviewers, who go through the list and decide about each item.
 
-- **Data reviews.** NetBox data goes stale unless someone checks it. A
-  policy says which objects are reviewed, how often and by whom; a review
-  opens on schedule with those objects, and the reviewer approves,
-  corrects or flags each one.
-- **Access reviews.** Group memberships pile up as people change roles or
-  leave. The plugin reads groups and their members from a directory
-  (Active Directory today) and reviews each group's members on a
-  schedule. A member marked for removal stays open until a later sync
-  sees the membership gone. The directory is only read, never changed.
+![Objects of an open review, with a decision for each](docs/images/review-objects.png)
 
-Standards such as ISO/IEC 27001 expect both: reviews at planned intervals,
-and a record of who reviewed what, when, and with what outcome.
+## What it does
 
-## How it works
+- **Policies** say which objects are reviewed, how often, by whom and with
+  which checklist. New objects that match are included by themselves.
+- **Reviews** open on schedule, grouped for example by owner or site.
+- **Decisions** are *Approve*, *Corrected*, *Issue found* or *Remove*. The
+  last two stay open until someone has dealt with them.
+- **Access reviews** read groups and members from Active Directory. The
+  plugin never changes the directory.
+- **Notices** in NetBox when a review opens, is due soon or is late, also
+  for e-mail and webhooks through Event Rules.
+- **Reports** for auditors: printable, CSV, Excel, or everything from a
+  period in one ZIP.
+- **REST API** and a dashboard widget.
 
-1. A **review policy** picks objects by type and a NetBox list filter
-   (`status=active&role=firewall`), and sets the interval, the reviewer
-   group, a checklist and the control reference. Objects added later are
-   covered automatically.
-2. The policy groups its objects into **reviews**: one per owner by
-   default, or per site, tenant, directory group or any other relation,
-   or all in one.
-3. When a review is due, it opens and the reviewers are notified. They
-   go through the objects one by one: answer the checklist, pick
-   *Approve*, *Corrected*, *Issue found* or *Remove*, and **Submit and
-   next**. Objects with nothing wrong can be approved together.
-4. When every object is decided, a reviewer completes the review. The
-   report shows what was reviewed, when, by whom and with what outcome,
-   and can be printed or downloaded as CSV or Excel with a checksum.
-5. *Issue found* and *Remove* open a follow-up that is closed by hand,
-   or automatically once the object is gone or the membership removed.
-
-Every decision is also written to the object's journal. The plugin never
+Each decision is also written to the object's journal. The plugin never
 changes the objects under review.
 
 ## Requirements
 
-- NetBox 4.7 or later, with its background worker (`rqworker`) running.
-- Optional: `python-ldap` for Active Directory sources, `openpyxl` for
-  Excel downloads.
+- NetBox 4.7 or later (tested on 4.7.0 and 4.7.7). On an older NetBox the
+  plugin is skipped with a warning and NetBox starts without it.
+- NetBox's background worker (`rqworker`).
+- Optional: `python-ldap` for Active Directory, `openpyxl` for Excel.
 
 ## Installation
 
 ```bash
 source /opt/netbox/venv/bin/activate
-pip install "netbox-reviews[ad,excel] @ git+https://github.com/mattivaisanen/netbox-reviews.git"
+pip install "netbox-reviews[ad,excel] @ git+https://github.com/mattivaisanen/netbox-reviews.git@v0.2.0"
 ```
 
 Leave out `ad` or `excel` if not needed. `python-ldap` needs the OpenLDAP
@@ -82,13 +70,10 @@ permissions they need under **Admin → Permissions**:
 
 ## Upgrading
 
-```bash
-pip install --upgrade --force-reinstall --no-deps git+https://github.com/mattivaisanen/netbox-reviews.git
-cd /opt/netbox/netbox && python manage.py migrate
-```
+Read the [changelog](CHANGELOG.md), then install the new version by its
+tag and run `migrate`, as above.
 
-Restart NetBox and its worker. The [changelog](CHANGELOG.md) lists what
-each version needs. Users of **netbox-group-review** follow
+Restart NetBox and its worker. Users of **netbox-group-review** follow
 [Moving from AD Group Review](docs/upgrade-from-group-review.md): their
 groups, members and reviews are copied over with one command.
 
