@@ -35,7 +35,9 @@ How the plugin is put together, and why.
 - `ReviewEvent`: the audit trail, append-only.
 - `Source`, `DirectoryGroup`, `DirectoryAccount`, `DirectoryMembership`:
   data read from directories. A removed membership keeps its row with
-  `removed_at` set.
+  `removed_at` set. `DirectoryGroup.first_review_at` replaces the policy's
+  first due date for that group until its first review is completed. The
+  15-minute source job opens these reviews.
 
 ## Module map
 

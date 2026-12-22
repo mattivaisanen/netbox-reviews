@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.contenttypes.models import ContentType
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from netbox.forms import NetBoxModelBulkEditForm, NetBoxModelFilterSetForm, NetBoxModelForm
@@ -13,9 +14,9 @@ from utilities.forms.fields import (
     TagFilterField,
 )
 from utilities.forms.rendering import FieldSet
-from utilities.forms.widgets import DatePicker, HTMXSelect
+from utilities.forms.widgets import DatePicker, DateTimePicker, HTMXSelect
 
-from .bundles import bundle_choices, default_bundle_by
+from .bundles import bundle_choices, default_bundle_by, reviews_each_group
 from .choices import (
     AccountTypeChoices,
     CheckResultChoices,
@@ -463,14 +464,15 @@ class DirectoryGroupForm(NetBoxModelForm):
     comments = CommentField()
 
     fieldsets = (
-        FieldSet('policy', name=_('Review')),
+        FieldSet('policy', 'first_review_at', name=_('Review')),
         FieldSet('reviewer', 'reviewer_group', name=_('Reviewers')),
         FieldSet('tags', name=_('Tags')),
     )
 
     class Meta:
         model = DirectoryGroup
-        fields = ('policy', 'reviewer', 'reviewer_group', 'comments', 'tags')
+        fields = ('policy', 'first_review_at', 'reviewer', 'reviewer_group', 'comments', 'tags')
+        widgets = {'first_review_at': DateTimePicker()}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -524,12 +526,21 @@ class FindGroupsForm(forms.Form):
     )
 
 
+#: When the first review of added groups opens.
+FIRST_NOW, FIRST_LATER = 'now', 'later'
+
+
 class AddGroupsForm(forms.Form):
     """Review settings given to the groups added from a source."""
     policy = forms.ModelChoiceField(
         queryset=ReviewPolicy.objects.none(), required=False, label=_('Review policy'),
         help_text=_('The policy the groups are reviewed under. Empty: added, but not reviewed.'),
     )
+    first_review = forms.ChoiceField(
+        choices=((FIRST_NOW, _('Now')), (FIRST_LATER, _('At a set time'))), initial=FIRST_NOW,
+        label=_('First review'), help_text=_('Later reviews follow the interval of the policy.'),
+    )
+    first_review_at = forms.DateTimeField(required=False, label=_('First review opens'), widget=DateTimePicker())
     reviewer = DynamicModelChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
     reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
 
@@ -538,6 +549,26 @@ class AddGroupsForm(forms.Form):
         self.fields['policy'].queryset = membership_policies()
         if self.fields['policy'].queryset.count() == 1:
             self.initial.setdefault('policy', self.fields['policy'].queryset.first().pk)
+
+    def clean(self):
+        """first_review_at becomes the time the first review opens, None when nothing is reviewed per group."""
+        data = super().clean()
+        policy, now = data.get('policy'), timezone.now()
+        if policy is None or not reviews_each_group(policy):
+            data['first_review_at'] = None
+        elif data.get('first_review') == FIRST_NOW:
+            data['first_review_at'] = now
+        elif 'first_review_at' not in self.errors:
+            if data.get('first_review_at') is None:
+                self.add_error('first_review_at', _('Choose when the first review opens.'))
+            elif data['first_review_at'] < now:
+                self.add_error('first_review_at', _('Choose a time in the future.'))
+        return data
+
+    def group_settings(self):
+        """The review settings to save on each added group."""
+        names = ('policy', 'reviewer', 'reviewer_group', 'first_review_at')
+        return {name: self.cleaned_data[name] for name in names}
 
 
 class DirectoryAccountFilterForm(NetBoxModelFilterSetForm):

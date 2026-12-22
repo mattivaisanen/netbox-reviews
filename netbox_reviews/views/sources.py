@@ -3,7 +3,7 @@ Sources and the data read from them. Groups, accounts and memberships are
 mirrors of the source: only a group's review settings are edited here.
 """
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
@@ -16,7 +16,7 @@ from utilities.views import ConditionalLoginRequiredMixin, register_model_view
 
 from .. import filtersets, forms, reports, tables
 from ..access import allowed
-from ..bundles import open_review
+from ..bundles import open_first_reviews, open_review
 from ..choices import RoundStatusChoices
 from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, ReviewItem, Source
 from ..notices import review_opened
@@ -111,7 +111,10 @@ class AddGroupsView(ConditionalLoginRequiredMixin, View):
         return get_object_or_404(Source.objects.restrict(request.user, 'view'), pk=pk)
 
     def get(self, request, pk):
-        source = self._source(request, pk)
+        return self._page(request, self._source(request, pk), forms.AddGroupsForm())
+
+    def _page(self, request, source, add_form, picked=()):
+        """The search and its results. `picked` are the external IDs to show ticked."""
         connector = connector_for(source)
         if problems := connector.problems():
             messages.error(request, _('The source is not set up: {problems}').format(problems=' '.join(problems)))
@@ -129,10 +132,11 @@ class AddGroupsView(ConditionalLoginRequiredMixin, View):
             ).values_list('external_id', flat=True))
             for entry in results:
                 entry.added = str(entry.object_guid) in added
+                entry.picked = str(entry.object_guid) in picked
         return render(request, self.template_name, {
             'object': source,
             'search_form': search_form,
-            'add_form': forms.AddGroupsForm(),
+            'add_form': add_form,
             'results': results,
             'more': more,
         })
@@ -142,13 +146,13 @@ class AddGroupsView(ConditionalLoginRequiredMixin, View):
         form = forms.AddGroupsForm(request.POST)
         if not form.is_valid():
             messages.error(request, _('Check the review settings.'))
-            return redirect(request.get_full_path())
+            return self._page(request, source, form, picked=request.POST.getlist('guid'))
         connector = connector_for(source)
         try:
             # Read each group again: only what the source says is stored.
             with connector:
                 entries = [entry for entry in map(connector.fetch_group, request.POST.getlist('guid')) if entry]
-            groups, result = add_groups(source, entries, **form.cleaned_data)
+            groups, result = add_groups(source, entries, **form.group_settings())
         except Exception as error:
             messages.error(request, error_text(error))
             return redirect(request.get_full_path())
@@ -157,9 +161,37 @@ class AddGroupsView(ConditionalLoginRequiredMixin, View):
         messages.success(request, ngettext(
             'Added {count} group.', 'Added {count} groups.', len(groups),
         ).format(count=len(groups)))
+        self._first_reviews(request, form, groups)
         if len(groups) == 1:
             return redirect(groups[0].get_absolute_url())
         return redirect(f"{source.get_absolute_url()}")
+
+    def _first_reviews(self, request, form, groups):
+        """Open the first reviews chosen to start now, and say when the others start."""
+        data = form.cleaned_data
+        if not groups or data['policy'] is None:
+            return
+        if data['first_review_at'] is None:
+            messages.info(request, _('This policy does not review each group on its own, so it keeps its schedule.'))
+        elif not data['policy'].enabled:
+            messages.info(request, _('This policy is disabled. No review opens until it is enabled.'))
+        elif data['first_review'] == forms.FIRST_NOW:
+            # Without the permission to open reviews, the background job opens them as the system.
+            opened = []
+            if request.user.has_perm('netbox_reviews.add_review'):
+                try:
+                    opened = open_first_reviews(groups, user=request.user)
+                except PermissionDenied:
+                    pass
+            for review in opened:
+                review_opened(review)
+            if opened:
+                messages.success(request, ngettext(
+                    'Opened {count} review.', 'Opened {count} reviews.', len(opened),
+                ).format(count=len(opened)))
+            if len(opened) < len(groups):
+                messages.info(request, _('The other first reviews open in the background once the members are read.')
+                              if opened else _('The first review opens in the background once the members are read.'))
 
 
 #

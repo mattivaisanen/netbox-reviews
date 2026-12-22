@@ -1,20 +1,25 @@
 """Sources: syncing groups and members through a connector, and the review of a group's members."""
 import uuid
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 from rq.timeouts import JobTimeoutException
 
-from ..bundles import bundle_keys, open_review
+from users.models import User
+
+from ..bundles import bundle_keys, due_date_for, open_due_reviews, open_first_reviews, open_review
 from ..choices import DecisionChoices, FollowUpChoices
 from ..jobs import close_done_follow_ups
 from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, ReviewPolicy, Source
-from ..recording import decide
+from ..recording import complete_review, decide
 from ..sources import Connector
 from ..sources.ad import AccountEntry, GroupEntry, GroupMembers
 from ..sources.sync import add_groups, sync_source
+from ..status import annotate
 from .utils import make_user
 
 GROUP = GroupEntry(
@@ -123,3 +128,68 @@ class SyncTests(TestCase):
             sync_source(self.source)
         self.source.refresh_from_db()
         self.assertIn('sync_timeout', self.source.last_error)
+
+    def post_group(self, **data):
+        """Add the group on the Add Groups page as an administrator."""
+        self.client.force_login(User.objects.create_user(username='admin', password='pw', is_superuser=True))
+        url = reverse('plugins:netbox_reviews:source_add_groups', args=[self.source.pk])
+        return self.client.post(f'{url}?q=adm', {'guid': str(GROUP.object_guid), 'policy': self.policy.pk, **data})
+
+    def test_first_review_now(self):
+        self.policy.first_review_due = timezone.localdate() + timedelta(days=300)
+        self.policy.save()
+        self.assertEqual(self.post_group(first_review='now').status_code, 302)
+        review = self.policy.reviews.get()
+        self.assertEqual((review.items.count(), review.opened_by), (2, 'admin'))
+        self.assertEqual(review.due_date, timezone.localdate() + timedelta(days=self.policy.review_days))
+        # The background job opens no second one.
+        self.assertEqual(open_first_reviews(), [])
+
+        # Once completed, the policy's interval counts.
+        admin = User.objects.get(username='admin')
+        for item in review.items.all():
+            decide(item, admin, DecisionChoices.APPROVE)
+        complete_review(review, admin)
+        group = DirectoryGroup.objects.get()
+        self.assertIsNone(group.first_review_at)
+        self.assertEqual(due_date_for(self.policy, f'group:{group.pk}'), timezone.localdate() + self.policy.interval)
+
+    def test_first_review_at_a_set_time(self):
+        start = timezone.localtime() + timedelta(days=40)
+        self.post_group(first_review='later', first_review_at=start.strftime('%Y-%m-%d %H:%M:%S'))
+        # The policy's own date has come, but the group waits for its time.
+        self.assertEqual(open_due_reviews(), [])
+        self.assertEqual(open_first_reviews(), [])
+        due = start.date() + timedelta(days=self.policy.review_days)
+        self.assertEqual({row.review_due for row in annotate(self.policy)}, {due})
+
+        DirectoryGroup.objects.update(first_review_at=timezone.now())
+        self.assertEqual(len(open_first_reviews()), 1)
+
+    def test_first_review_time_is_checked(self):
+        for value in ('', '2020-01-01 08:00:00'):
+            with self.subTest(value=value):
+                User.objects.filter(username='admin').delete()
+                response = self.post_group(first_review='later', first_review_at=value)
+                self.assertTrue(response.context['add_form'].errors['first_review_at'])
+                # The ticked group stays ticked.
+                self.assertTrue(response.context['results'][0].picked)
+        self.assertFalse(DirectoryGroup.objects.exists())
+
+    def test_group_without_a_time_follows_the_policy(self):
+        add_groups(self.source, [GROUP], policy=self.policy)
+        self.assertEqual(open_first_reviews(), [])
+        self.assertEqual(len(open_due_reviews()), 1)
+
+    def test_pages_with_synced_data(self):
+        self.post_group(first_review='later', first_review_at='2099-01-01 08:00:00')
+        for page in (
+            DirectoryGroup.objects.get().get_absolute_url(),
+            DirectoryAccount.objects.first().get_absolute_url(),
+            DirectoryMembership.objects.first().get_absolute_url(),
+            reverse('plugins:netbox_reviews:directorygroup_list'),
+            reverse('plugins:netbox_reviews:directoryaccount_list'),
+            reverse('plugins:netbox_reviews:directorymembership_list'),
+        ):
+            with self.subTest(page=page):
+                self.assertEqual(self.client.get(page).status_code, 200)

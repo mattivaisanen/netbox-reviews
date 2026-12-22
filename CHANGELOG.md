@@ -21,6 +21,8 @@ New:
 - Audit summary: Excel export and an audit pack (ZIP with every report).
 - Sources: Active Directory groups and their members, synced on a
   schedule; group membership access reviews.
+- When adding directory groups, choose if their first review opens now or
+  at a set time. Groups without a time follow the policy's schedule.
 - Policy settings: reminder days, escalation group, follow-up days,
   retired statuses, block self-review, bulk approve.
 - Event types Review opened, Review completed, Follow-up open, Source

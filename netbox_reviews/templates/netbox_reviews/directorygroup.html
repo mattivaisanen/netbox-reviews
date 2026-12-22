@@ -40,6 +40,9 @@
         <tr><th scope="row">{% trans "Review policy" %}</th><td>{{ object.policy|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Reviewer" %}</th><td>{{ object.reviewer|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Reviewer group" %}</th><td>{{ object.reviewer_group|linkify|placeholder }}</td></tr>
+        {% if object.first_review_at and not open_review %}
+          <tr><th scope="row">{% trans "First review opens" %}</th><td>{{ object.first_review_at|isodatetime }}</td></tr>
+        {% endif %}
         <tr><th scope="row">{% trans "Open review" %}</th><td>{{ open_review|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Current members" %}</th><td>{{ member_count }}</td></tr>
       </table>
