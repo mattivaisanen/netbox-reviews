@@ -1,16 +1,19 @@
 """Reviews with several objects: bundling, deciding, completing, scope, follow-up and notices."""
 from datetime import timedelta
 
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
+from dcim.models import Device, Site
 from extras.models import Notification
 from users.models import Group, Owner
 
-from ..bundles import open_due_reviews, open_review
+from ..bundles import bundle_keys, new_objects, open_due_reviews, open_review
 from ..choices import DecisionChoices, EventActionChoices, FollowUpChoices, ReviewStatusChoices, ScopeChoices
 from ..jobs import check_scope, close_done_follow_ups
+from ..models import Review
 from ..notices import review_notices
 from ..recording import complete_review, decide
 from ..status import annotate, can_decide
@@ -43,6 +46,39 @@ class BundleTests(TestCase):
         self.policy.first_review_due = timezone.localdate() + timedelta(days=60)
         self.policy.save()
         self.assertEqual(open_due_reviews(), [])
+
+    def test_open_review_keeps_its_bundle_when_the_policy_changes(self):
+        """Changing a policy's grouping or object type leaves its open reviews usable."""
+        def offered(bundle_by, changed_to, object_type=Site):
+            policy = make_policy(f'{bundle_by} to {changed_to} {object_type.__name__}', bundle_by=bundle_by)
+            review = open_review(policy, bundle_keys(policy)[0])
+            if object_type is Site:
+                review.items.first().delete()
+            policy.bundle_by = changed_to
+            policy.object_type = ContentType.objects.get_for_model(object_type)
+            policy.save()
+            review = Review.objects.get(pk=review.pk)
+            objects = new_objects(review)
+            return None if objects is None else objects.count()
+
+        for bundle_by, changed_to, object_type, expected in (
+            # Only the object taken out of the review is offered.
+            ('', 'owner', Site, 1),
+            ('owner', '', Site, 1),
+            ('object', '', Site, 1),
+            # A review of sites is never offered devices.
+            ('', '', Device, None),
+            ('owner', '', Device, None),
+        ):
+            with self.subTest(bundle_by=bundle_by, changed_to=changed_to, object_type=object_type.__name__):
+                self.assertEqual(offered(bundle_by, changed_to, object_type), expected)
+
+    def test_object_type_change_does_not_mark_objects_deleted(self):
+        review = open_review(self.policy, f'owner:{self.network.pk}')
+        self.policy.object_type = ContentType.objects.get_for_model(Device)
+        self.policy.save()
+        check_scope()
+        self.assertFalse(review.items.exclude(scope_state=ScopeChoices.IN_SCOPE).exists())
 
 
 class DecideTests(TestCase):
