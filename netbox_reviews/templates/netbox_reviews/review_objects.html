@@ -39,7 +39,7 @@
           {% for item in page.object_list %}
             <tr>
               {% if bulk_approve %}
-                <td>{% if not item.failed_checks and item.scope_state != 'deleted' %}<input type="checkbox" class="form-check-input" name="pk" value="{{ item.pk }}" aria-label="{{ item.object_repr }}">{% endif %}</td>
+                <td>{% if item.scope_state != 'deleted' %}<input type="checkbox" class="form-check-input" name="pk" value="{{ item.pk }}" aria-label="{{ item.object_repr }}">{% endif %}</td>
               {% endif %}
               <td>
                 <a href="{{ item.get_absolute_url }}">{{ item.object_repr }}</a>
@@ -64,8 +64,13 @@
     </div>
     {% if bulk_approve %}
       <div class="card-footer d-flex justify-content-between align-items-center">
-        <span class="small text-secondary">{% trans "Objects with a failed checklist item cannot be approved together." %}</span>
-        <button type="submit" class="btn btn-green"><i class="mdi mdi-check-all" aria-hidden="true"></i> {% trans "Approve Selected" %}</button>
+        {% if object.checklist %}
+          <span class="small text-secondary">{% trans "Opens the checklist with a row for each selected object." %}</span>
+          <button type="submit" class="btn btn-primary"><i class="mdi mdi-clipboard-check-outline" aria-hidden="true"></i> {% trans "Review Selected" %}</button>
+        {% else %}
+          <span></span>
+          <button type="submit" class="btn btn-green"><i class="mdi mdi-check-all" aria-hidden="true"></i> {% trans "Approve Selected" %}</button>
+        {% endif %}
       </div>
     {% endif %}
   </div>

@@ -1,8 +1,9 @@
 {% load i18n %}
 {% comment %}
 The policy form's checklist (forms.ChecklistWidget), drawn like a calendar
-event's tasks: a card of rows with an Add button. Rows are saved in the order
-they are listed; the arrows move a row, the bin removes it. Enter in a row
+event's tasks: a card of numbered rows with an Add button. Rows are saved in
+the order they are listed. Drag a row by the grip on its left edge to move it,
+or press Alt+Up / Alt+Down on the grip; the bin removes it. Enter in a row
 adds a new row below it instead of saving the form.
 {% endcomment %}
 <div class="card mb-0 reviews-checklist" id="{{ widget.attrs.id }}">
@@ -20,14 +21,29 @@ adds a new row below it instead of saving the form.
   </div>
 </div>
 <style>
+.reviews-checklist-rows { counter-reset: reviews-checklist; }
 .reviews-checklist-row {
-  display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  position: relative; counter-increment: reviews-checklist;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 2.5rem;
   gap: .5rem; align-items: center; padding: .75rem;
 }
 .reviews-checklist-row + .reviews-checklist-row { border-top: 1px solid var(--tblr-border-color); }
-.reviews-checklist-move { display: flex; flex-direction: column; gap: .25rem; }
-.reviews-checklist-move .btn { height: 1.125rem; padding: 0; line-height: 1; }
 .reviews-checklist-row > .btn { height: 2.5rem; padding: 0; }
+/* The row's number, counted in the order shown so that it follows moves. */
+.reviews-checklist-num { min-width: 1.25rem; text-align: end; }
+.reviews-checklist-num::before { content: counter(reviews-checklist) "."; }
+/* The grip: a small rounded bar on the row's left edge, clearer on hover and focus. */
+.reviews-checklist-handle {
+  position: absolute; left: 0; top: 0; bottom: 0; width: .75rem;
+  display: flex; align-items: center; justify-content: center; cursor: grab;
+}
+.reviews-checklist-handle::before {
+  content: ""; width: 4px; height: 1.75rem; border-radius: 2px;
+  background: var(--tblr-secondary); opacity: .35;
+}
+.reviews-checklist-handle:hover::before, .reviews-checklist-handle:focus::before { opacity: .8; }
+.reviews-checklist-handle:focus { outline: none; }
+.reviews-checklist-row.reviews-checklist-dragging { opacity: .4; }
 </style>
 <script>
   // Add, remove and move checklist rows. Set up once per page.
@@ -48,12 +64,58 @@ adds a new row below it instead of saving the form.
         addRow(button.closest('.reviews-checklist'));
       } else if (action === 'remove') {
         row.remove();
-      } else if (action === 'up' && row.previousElementSibling) {
-        row.parentNode.insertBefore(row, row.previousElementSibling);
-      } else if (action === 'down' && row.nextElementSibling) {
-        row.parentNode.insertBefore(row.nextElementSibling, row);
       }
     });
+
+    // Drag a row by its grip. Only the grip starts a drag, so text in the
+    // fields can still be selected.
+    let dragged = null;
+    document.addEventListener('pointerdown', function (event) {
+      const row = event.target.closest('.reviews-checklist-row');
+      if (row) { row.draggable = Boolean(event.target.closest('.reviews-checklist-handle')); }
+    });
+    document.addEventListener('dragstart', function (event) {
+      const row = event.target.closest && event.target.closest('.reviews-checklist-row');
+      if (!row || !row.draggable) { return; }
+      dragged = row;
+      row.classList.add('reviews-checklist-dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', '');
+    });
+    // The row moves above or below the row under the pointer while dragging.
+    document.addEventListener('dragover', function (event) {
+      if (!dragged || !dragged.parentNode.contains(event.target)) { return; }
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const over = event.target.closest('.reviews-checklist-row');
+      if (!over || over === dragged) { return; }
+      const box = over.getBoundingClientRect();
+      const before = event.clientY < box.top + box.height / 2 ? over : over.nextSibling;
+      if (before !== dragged && before !== dragged.nextSibling) { over.parentNode.insertBefore(dragged, before); }
+    });
+    document.addEventListener('drop', function (event) {
+      if (dragged) { event.preventDefault(); }
+    });
+    document.addEventListener('dragend', function () {
+      if (!dragged) { return; }
+      dragged.classList.remove('reviews-checklist-dragging');
+      dragged.draggable = false;
+      dragged = null;
+    });
+    // The same with the keyboard: Alt+Up and Alt+Down on the grip.
+    document.addEventListener('keydown', function (event) {
+      const handle = event.target.closest && event.target.closest('.reviews-checklist-handle');
+      if (!handle || !event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) { return; }
+      event.preventDefault();
+      const row = handle.closest('.reviews-checklist-row');
+      if (event.key === 'ArrowUp' && row.previousElementSibling) {
+        row.parentNode.insertBefore(row, row.previousElementSibling);
+      } else if (event.key === 'ArrowDown' && row.nextElementSibling) {
+        row.parentNode.insertBefore(row.nextElementSibling, row);
+      }
+      handle.focus();
+    });
+
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Enter' || !event.target.matches('.reviews-checklist-row input')) { return; }
       event.preventDefault();

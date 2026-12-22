@@ -1,0 +1,80 @@
+{% load i18n %}
+{% comment %}
+Several objects reviewed at once: a row for each with its own checklist
+answers, decision and comment. Expects `rows` (forms.decision_rows()) and
+`checklist`.
+{% endcomment %}
+<div class="card mb-3" id="reviews-decision-table">
+  <h2 class="card-header">{% trans "Checklist" %}</h2>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>{% trans "Object" %}</th>
+          {% for item in checklist %}
+            <th class="text-wrap">
+              <div>{{ item }}</div>
+              <button type="button" class="btn btn-sm btn-outline-secondary mt-1" data-pass-all="{{ forloop.counter0 }}"
+                      title="{% trans 'Answer Pass for every object without an answer' %}">{% trans "Pass the Rest" %}</button>
+            </th>
+          {% endfor %}
+          <th>{% trans "Decision" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for obj, form in rows %}
+          <tr>
+            <td><a href="{{ obj.get_absolute_url }}" target="_blank">{% firstof obj.object_repr obj %}</a>{{ form.version }}</td>
+            {% for field in form.check_fields %}
+              <td class="text-nowrap" data-check="{{ forloop.counter0 }}">
+                <div class="d-inline-flex gap-1" role="group" aria-label="{{ field.label }}">
+                  {% for radio in field %}
+                    {{ radio.tag }}
+                    <label class="btn btn-sm {% if radio.data.value == 'pass' %}btn-outline-success{% elif radio.data.value == 'fail' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" for="{{ radio.id_for_label }}" title="{{ radio.choice_label }}">{% if radio.data.value == 'pass' or radio.data.value == 'fail' %}{{ radio.choice_label }}{% else %}{% trans "N/A" %}{% endif %}</label>
+                  {% endfor %}
+                </div>
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+              </td>
+            {% endfor %}
+            <td data-decision>
+              {{ form.decision }}
+              {% for error in form.decision.errors %}<div class="text-danger small text-wrap">{{ error }}</div>{% endfor %}
+              {{ form.comment }}
+              {% for error in form.comment.errors %}<div class="text-danger small text-wrap">{{ error }}</div>{% endfor %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<script>
+  (function () {
+    const table = document.getElementById('reviews-decision-table');
+    // Approve needs no comment, so its box shows only for the other decisions.
+    const showComment = function (row) {
+      const comment = row.querySelector('[data-decision] input');
+      const needed = row.querySelector('[data-decision] select').value !== 'approve';
+      comment.classList.toggle('d-none', !needed && !comment.value);
+      comment.required = needed;
+    };
+    table.querySelectorAll('tbody tr').forEach(showComment);
+    table.addEventListener('change', function (event) {
+      const row = event.target.closest('tbody tr');
+      if (!row) { return; }
+      const decision = row.querySelector('[data-decision] select');
+      // A failed item rules out Approve: suggest Issue found, which can be changed.
+      if (event.target.type === 'radio' && event.target.value === 'fail' && decision.value === 'approve') {
+        decision.value = 'issue';
+      }
+      showComment(row);
+    });
+    table.addEventListener('click', function (event) {
+      const button = event.target.closest('[data-pass-all]');
+      if (!button) { return; }
+      table.querySelectorAll('[data-check="' + button.dataset.passAll + '"]').forEach(function (cell) {
+        if (!cell.querySelector('input:checked')) { cell.querySelector('input[value="pass"]').checked = true; }
+      });
+    });
+  })();
+</script>

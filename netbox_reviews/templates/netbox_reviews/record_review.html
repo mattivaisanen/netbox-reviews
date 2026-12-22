@@ -35,10 +35,12 @@
     </div>
   {% endif %}
 
+  {% if rows %}{% include 'netbox_reviews/inc/decision_table.html' %}{% endif %}
+
   {% if form.check_fields %}
     <div class="card mb-3">
       <h2 class="card-header">{% trans "Checklist" %}</h2>
-      <table class="table table-hover">
+      <table class="table table-hover align-middle">
         {% for field in form.check_fields %}
           <tr>
             <td>
@@ -46,10 +48,10 @@
               {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             </td>
             <td class="text-end text-nowrap">
-              <div class="btn-group btn-group-sm" role="group" aria-label="{{ field.label }}">
+              <div class="d-inline-flex gap-1" role="group" aria-label="{{ field.label }}">
                 {% for radio in field %}
                   {{ radio.tag }}
-                  <label class="btn {% if radio.data.value == 'pass' %}btn-outline-success{% elif radio.data.value == 'fail' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                  <label class="btn btn-sm {% if radio.data.value == 'pass' %}btn-outline-success{% elif radio.data.value == 'fail' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
                 {% endfor %}
               </div>
             </td>
@@ -59,10 +61,12 @@
     </div>
   {% endif %}
 
-  <div class="field-group my-3">
-    {% render_field form.decision %}
-    {% render_field form.comment %}
-  </div>
+  {% if not rows %}
+    <div class="field-group my-3">
+      {% render_field form.decision %}
+      {% render_field form.comment %}
+    </div>
+  {% endif %}
   {% if form.non_field_errors or form.pk.errors %}
     <div class="alert alert-danger">{{ form.non_field_errors }}{{ form.pk.errors }}</div>
   {% endif %}
@@ -72,4 +76,13 @@
     <button type="submit" class="btn btn-primary"><i class="mdi mdi-check"></i> {% trans "Mark Reviewed" %}</button>
   </div>
 </form>
+<script>
+  // Another policy has its own instructions and checklist: open the page for it.
+  document.getElementById('id_policy').addEventListener('change', function () {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('policy') === this.value) { return; }
+    url.searchParams.set('policy', this.value);
+    window.location.assign(url);
+  });
+</script>
 {% endblock %}

@@ -15,7 +15,7 @@
 | Reminders | Days before the due date when reviewers get a reminder (`14, 7, 3, 2, 1`). |
 | Reviewer group | Who reviews when the bundle has no reviewer of its own. |
 | Escalation group | Told when a review is overdue or completed. |
-| Bulk approve | Allows approving several objects at once. |
+| Bulk approve | Allows deciding several objects of a review at once. With a checklist, each object still gets its own answers. |
 | Block self-review | A reviewer cannot decide about their own account or object. |
 | Follow-up days | Days to close a follow-up before it is reported as late. |
 | Retired statuses | Object statuses that count as removed, closing a *Remove* follow-up. |
@@ -42,7 +42,7 @@ added later are shown with an **Add them** button. Tabs:
 | Tab | Shows |
 |---|---|
 | Review | Summary, progress, due date, reviewers. |
-| Objects | Every object with its decision. Tick rows to approve them together. |
+| Objects | Every object with its decision. Tick rows to approve them together, or to answer their checklists in one table. |
 | Audit trail | Every step: opened, decided, changed, completed, with who and when. |
 | Report | The report as it will be printed. |
 

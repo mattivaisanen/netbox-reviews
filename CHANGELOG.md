@@ -11,8 +11,9 @@ New:
   default, or per any relation, per policy or per object. Reviews open on
   schedule (or by hand), with a fixed list of objects.
 - Guided reviewing: **Continue** and **Submit and Next** through the
-  objects, a checklist per object, and bulk approve for objects with no
-  failed check (when the policy allows it).
+  objects, a checklist per object, and deciding several objects at once
+  (when the policy allows it). With a checklist, every object is answered
+  on its own row.
 - Decisions *Approve*, *Corrected*, *Issue found* and *Remove*; the last
   two open a follow-up, closed by hand or automatically.
 - Review tabs: Objects, Audit trail and Report. A printable report with a
@@ -39,7 +40,7 @@ New:
   in `configuration.py`.
 - Optional extras `ad` (python-ldap) and `excel` (openpyxl).
 - My Reviews: tick several single objects of a policy and mark them reviewed
-  together.
+  together. With a checklist, each object gets its own answers and decision.
 
 Changed:
 

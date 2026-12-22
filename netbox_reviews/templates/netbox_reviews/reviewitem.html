@@ -60,15 +60,15 @@
         {% if form.check_fields %}
           <div class="card">
             <h2 class="card-header">{% trans "Checklist" %}</h2>
-            <table class="table table-hover">
+            <table class="table table-hover align-middle">
               {% for field in form.check_fields %}
                 <tr>
                   <td>{{ field.label }}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</td>
                   <td class="text-end text-nowrap">
-                    <div class="btn-group btn-group-sm" role="group" aria-label="{{ field.label }}">
+                    <div class="d-inline-flex gap-1" role="group" aria-label="{{ field.label }}">
                       {% for radio in field %}
                         {{ radio.tag }}
-                        <label class="btn {% if radio.data.value == 'pass' %}btn-outline-success{% elif radio.data.value == 'fail' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                        <label class="btn btn-sm {% if radio.data.value == 'pass' %}btn-outline-success{% elif radio.data.value == 'fail' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
                       {% endfor %}
                     </div>
                   </td>
@@ -80,7 +80,7 @@
         <div class="card">
           <h2 class="card-header">{% trans "Decision" %}</h2>
           <div class="card-body">
-            <div class="btn-group mb-2" role="group" aria-label="{% trans 'Decision' %}">
+            <div class="d-flex flex-wrap gap-2 mb-2" role="group" aria-label="{% trans 'Decision' %}">
               {% for radio in form.decision %}
                 {{ radio.tag }}
                 <label class="btn {% if radio.data.value == 'approve' %}btn-outline-success{% elif radio.data.value == 'corrected' %}btn-outline-primary{% elif radio.data.value == 'issue' %}btn-outline-warning{% else %}btn-outline-danger{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
