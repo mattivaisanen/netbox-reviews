@@ -89,7 +89,7 @@ status turns to a retired status, or a sync finds the membership removed.
 
 | Page | Shows |
 |---|---|
-| My reviews | Open reviews you may decide, and open follow-ups. |
+| My reviews | Open reviews you may decide, open follow-ups, and single objects that are due. Tick several of a policy's objects to mark them reviewed together. |
 | Reviews | Every review, filterable by policy, status and due date. |
 | Review Objects | Every decision across reviews, filterable. |
 | Review status | Per policy: covered objects, on time, overdue. CSV export. |

@@ -38,6 +38,8 @@ New:
 - `sync_timeout` setting, and `manage.py` commands warn about wrong values
   in `configuration.py`.
 - Optional extras `ad` (python-ldap) and `excel` (openpyxl).
+- My Reviews: tick several single objects of a policy and mark them reviewed
+  together.
 
 Changed:
 
@@ -65,6 +67,10 @@ Changed:
 - `history/` and `record/` addresses lead to the new pages.
 - `netbox_reviews.public` API version 3: `open_review_id`,
   `open_review_for()` and an optional `user` argument.
+- The policy form shows the needed settings first. The rest is behind two
+  headings that open on click; a heading opens by itself when something in it
+  is set.
+- An empty list of review policies says what a policy is for.
 
 Fixed:
 
@@ -74,6 +80,8 @@ Fixed:
 - Text starting with `=`, `+`, `-` or `@` was exported as a formula.
 - A wrong address on Mark Reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
+- A new policy kept one review per object after picking an object type,
+  instead of suggesting one per owner.
 
 Upgrading: run `migrate`. Users of AD Group Review follow
 [docs/upgrade-from-group-review.md](docs/upgrade-from-group-review.md).

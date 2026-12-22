@@ -56,6 +56,29 @@ class PageTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(ReviewItem.objects.filter(policy=self.policy).count(), 2)
 
+    def test_my_reviews_marks_ticked_rows(self):
+        page = self.client.get(reverse('plugins:netbox_reviews:my_reviews'))
+        self.assertContains(page, f'name="pk" value="{self.site.pk}"')
+        # Nothing ticked: back with a message instead of an empty form.
+        url = reverse('plugins:netbox_reviews:record_review')
+        response = self.client.get(url, {'object_type': self.site_type.pk, 'policy': self.policy.pk})
+        self.assertRedirects(response, reverse('plugins:netbox_reviews:my_reviews'))
+
+    def test_new_policy_form_suggests_grouping(self):
+        """Picking an object type suggests owner; a grouping the user picked is kept."""
+        url = reverse('plugins:netbox_reviews:reviewpolicy_add')
+        self.assertTrue(self.client.get(url).context['form'].fields['bundle_by'].widget.attrs['disabled'])
+        for query, expected in (({}, 'owner'), ({'bundle_by': 'object'}, 'object')):
+            with self.subTest(query=query):
+                form = self.client.get(url, {'object_type': self.site_type.pk, **query}).context['form']
+                self.assertEqual(form['bundle_by'].value(), expected)
+
+    def test_folded_settings_open_when_changed(self):
+        url = reverse('plugins:netbox_reviews:reviewpolicy_add')
+        self.assertFalse(any(opened for _fieldset, _folded, opened in self.client.get(url).context['form'].sections))
+        form = self.client.get(url, {'control_reference': 'A.5'}).context['form']
+        self.assertEqual([opened for _fieldset, folded, opened in form.sections if folded], [True, False])
+
     def test_policy_checklist_rows(self):
         """The policy form saves the checklist rows in their listed order,
         drops empty ones, and with every row removed clears the checklist."""

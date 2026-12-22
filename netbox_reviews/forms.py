@@ -28,6 +28,7 @@ from .choices import (
     SourceKindChoices,
 )
 from .filters import reviewable_types
+from .form_sections import FoldedFieldSet, FoldedFormMixin
 from .models import DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source
 from .models.reviews import BUNDLE_ALL, BUNDLE_OBJECT
 
@@ -98,7 +99,7 @@ class DayListField(TextListField):
 # Review policies
 #
 
-class ReviewPolicyForm(NetBoxModelForm):
+class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
     object_type = ContentTypeChoiceField(
         queryset=ContentType.objects.none(), label=_('Object type'),
         # Re-draws the form, so "One review per" lists this type's fields.
@@ -133,14 +134,18 @@ class ReviewPolicyForm(NetBoxModelForm):
     instructions = CommentField(label=_('Instructions'), required=False)
 
     fieldsets = (
-        FieldSet('name', 'description', 'control_reference', 'enabled', 'tags', name=_('Policy')),
-        FieldSet('object_type', 'filter', 'bundle_by', 'columns', name=_('Objects')),
-        FieldSet(
-            'interval_days', 'review_days', 'first_review_due', 'due_soon_days', 'reminder_days', name=_('Schedule'),
+        FieldSet('name', 'object_type', 'filter', 'bundle_by', name=_('Policy')),
+        FieldSet('interval_days', 'first_review_due', name=_('Schedule')),
+        FieldSet('reviewer_group', 'checklist', name=_('Review')),
+        FoldedFieldSet(
+            'description', 'control_reference', 'enabled', 'columns', 'instructions', 'tags',
+            name=_('More About the Policy'),
         ),
-        FieldSet('reviewer_group', 'escalation_group', 'allow_bulk_approve', 'block_self_review', name=_('Reviewers')),
-        FieldSet('checklist', 'instructions', name=_('Review')),
-        FieldSet('follow_up_days', 'retired_statuses', name=_('Follow-up')),
+        FoldedFieldSet(
+            'review_days', 'due_soon_days', 'reminder_days', 'escalation_group', 'allow_bulk_approve',
+            'block_self_review', 'follow_up_days', 'retired_statuses',
+            name=_('Reminders, Rules and Follow-up'),
+        ),
     )
 
     class Meta:
@@ -161,10 +166,17 @@ class ReviewPolicyForm(NetBoxModelForm):
             self.fields['bundle_by'].choices = [
                 (BUNDLE_OBJECT, _('Object (each object on its own)')), (BUNDLE_ALL, _('Policy (all objects together)')),
             ]
+            # Disabled fields are not sent when the form is redrawn, so the
+            # object type picked then gets its own default below.
+            self.fields['bundle_by'].widget.attrs['disabled'] = True
+            self.fields['bundle_by'].help_text = _('Pick an object type first.')
             return
         self.fields['bundle_by'].choices = bundle_choices(model)
         if not self.instance.pk and not self.is_bound:
-            self.initial.setdefault('bundle_by', default_bundle_by(model))
+            # Also when the type was changed and the new one lacks the picked field.
+            picked = (kwargs.get('initial') or {}).get('bundle_by')
+            if picked not in dict(self.fields['bundle_by'].choices):
+                self.initial['bundle_by'] = default_bundle_by(model)
 
     def _chosen_model(self):
         """The model of the object type picked in the form (or saved on the policy)."""
