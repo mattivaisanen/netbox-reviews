@@ -31,7 +31,7 @@ from .choices import (
     RoundStatusChoices,
     ScopeChoices,
 )
-from .models import Review, ReviewEvent, ReviewItem
+from .models import DirectoryGroup, Review, ReviewEvent, ReviewItem
 from .redact import without_secrets
 from .settings import get_setting
 from .status import can_decide, is_self_review
@@ -169,6 +169,8 @@ def complete_review(review, user, comment=''):
         _event(review, EventActionChoices.COMPLETED, user, detail=', '.join(
             f'{label}: {counts[value]}' for value, label in DecisionChoices if counts[value]
         ))
+        if isinstance(review.bundle, DirectoryGroup):
+            DirectoryGroup.objects.filter(pk=review.bundle.pk).update(first_review_at=None)
     from .notices import review_completed
     review_completed(review)
     return review

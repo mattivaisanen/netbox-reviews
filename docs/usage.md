@@ -76,7 +76,9 @@ status turns to a retired status, or a sync finds the membership removed.
 1. Add a source under **Reviews → Setup → Sources** and its connection
    settings in `configuration.py` (see [Configuration](configuration.md)).
 2. On the source, **Add Groups**: search the directory by name, tick the
-   groups, and pick the policy and reviewer.
+   groups, and pick the policy, the reviewer and when the first review
+   opens: **Now** or **At a set time**. Later reviews follow the policy's
+   interval. The time can be changed on the group until the review opens.
 3. The source syncs on its interval (or **Sync Now**) and copies the
    members of every group under a policy.
 4. Each group gets its own review. For each member the reviewer sees the

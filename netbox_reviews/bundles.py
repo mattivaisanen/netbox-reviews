@@ -24,7 +24,7 @@ from django.utils.translation import gettext as _
 from .access import check_saved
 from .choices import EventActionChoices, RoundStatusChoices
 from .filters import covered_objects, policy_problem
-from .models import Review, ReviewEvent, ReviewItem
+from .models import DirectoryGroup, DirectoryMembership, Review, ReviewEvent, ReviewItem
 from .models.reviews import BUNDLE_ALL, BUNDLE_OBJECT
 from .redact import is_secret
 
@@ -177,13 +177,31 @@ def _name(policy, bundle_repr, day):
     return f'{policy.name}: {bundle_repr} {day:%Y-%m}' if bundle_repr else f'{policy.name} {day:%Y-%m}'
 
 
+def reviews_each_group(policy):
+    """True if each directory group gets its own review, so it can have its own first review."""
+    return policy.bundle_by == 'group' and policy.object_type.model_class() is DirectoryMembership
+
+
+def _first_review_at(policy, key):
+    """When the first review of a directory group's bundle opens, if that was set for the group."""
+    if not reviews_each_group(policy) or not key.startswith('group:'):
+        return None
+    value = key.partition(':')[2]
+    if value == 'none':
+        return None
+    return DirectoryGroup.objects.filter(pk=value).values_list('first_review_at', flat=True).first()
+
+
 def due_date_for(policy, key, today=None):
-    """When the next review of a bundle is due: the policy's first review
-    date, or the last completed review plus the interval."""
+    """When the next review of a bundle is due: the last completed review
+    plus the interval. Without one, the time set for the directory group plus
+    the time to review, or else the policy's first review date."""
     last = Review.objects.filter(
         policy=policy, bundle_key=key, status=RoundStatusChoices.COMPLETED,
     ).order_by('-completed_at').first()
     if last is None:
+        if first := _first_review_at(policy, key):
+            return timezone.localdate(first) + timedelta(days=policy.review_days)
         return policy.first_review_due
     return timezone.localdate(last.completed_at) + policy.interval
 
@@ -293,6 +311,9 @@ def open_due_reviews(today=None):
         for key in bundle_keys(policy):
             if key in open_keys:
                 continue
+            first = _first_review_at(policy, key)
+            if first and first > timezone.now():
+                continue
             due = due_date_for(policy, key)
             if today < due - timedelta(days=policy.review_days):
                 continue
@@ -303,4 +324,28 @@ def open_due_reviews(today=None):
                 opened.append(open_review(policy, key, due_date=due, today=today))
             except ValidationError:
                 continue
+    return opened
+
+
+def open_first_reviews(groups=None, user=None):
+    """
+    Open the first review of each directory group whose set time has come
+    (of `groups` only, if given). A group whose members have not been read
+    yet waits for the next run. Returns the reviews opened.
+    """
+    waiting = DirectoryGroup.objects.filter(
+        first_review_at__lte=timezone.now(), policy__enabled=True,
+    ).select_related('policy__object_type', 'policy__reviewer_group')
+    if groups is not None:
+        waiting = waiting.filter(pk__in=[group.pk for group in groups])
+    opened = []
+    for group in waiting:
+        key = f'group:{group.pk}'
+        # A review opened before, even a canceled one, was the first one.
+        if not reviews_each_group(group.policy) or group.policy.reviews.filter(bundle_key=key).exists():
+            continue
+        try:
+            opened.append(open_review(group.policy, key, user=user))
+        except ValidationError:
+            continue
     return opened

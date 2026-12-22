@@ -31,7 +31,7 @@
         <tbody>
           {% for entry in results %}
             <tr>
-              <td>{% if entry.added %}<span class="badge text-bg-green">{% trans "Added" %}</span>{% else %}<input type="checkbox" class="form-check-input" name="guid" value="{{ entry.object_guid }}" aria-label="{{ entry.name }}">{% endif %}</td>
+              <td>{% if entry.added %}<span class="badge text-bg-green">{% trans "Added" %}</span>{% else %}<input type="checkbox" class="form-check-input" name="guid" value="{{ entry.object_guid }}" aria-label="{{ entry.name }}"{% if entry.picked %} checked{% endif %}>{% endif %}</td>
               <td>{{ entry.name }}</td>
               <td>{{ entry.description|placeholder }}</td>
               <td class="small text-secondary"><code>{{ entry.distinguished_name }}</code></td>
@@ -51,6 +51,8 @@
     <div class="field-group my-3">
       <div class="row"><h2 class="col-9 offset-3">{% trans "Review settings for the added groups" %}</h2></div>
       {% render_field add_form.policy %}
+      {% render_field add_form.first_review %}
+      <div id="nbrev-first-review-at">{% render_field add_form.first_review_at %}</div>
       {% render_field add_form.reviewer %}
       {% render_field add_form.reviewer_group %}
     </div>
@@ -58,6 +60,16 @@
       <a href="{{ object.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
       <button type="submit" class="btn btn-primary">{% trans "Add Selected" %}</button>
     </div>
+    <script>
+      // The time is asked only when the first review does not open now.
+      (() => {
+        const choice = document.getElementById('{{ add_form.first_review.id_for_label }}');
+        const time = document.getElementById('nbrev-first-review-at');
+        const show = () => time.classList.toggle('d-none', choice.value !== 'later');
+        choice.addEventListener('change', show);
+        show();
+      })();
+    </script>
   {% endif %}
 </form>
 {% endif %}

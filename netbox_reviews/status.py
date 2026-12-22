@@ -6,8 +6,9 @@ For each object a policy covers:
 
 - last review: when the newest completed review that decided the object
   under that policy was completed;
-- due date: last review + the policy's interval, or the policy's "first
-  review due" date if the object was never reviewed under it;
+- due date: last review + the policy's interval. If the object was never
+  reviewed under it: the time set for the first review of its directory
+  group plus the time to review, or else the policy's "first review due";
 - status: Overdue once the due date has passed, Never reviewed if it has no
   review yet (and is not overdue), Due soon within the policy's "due soon"
   days, otherwise OK.
@@ -35,6 +36,7 @@ from django.db.models.functions import Cast, Coalesce, TruncDate
 from django.utils import timezone
 
 from .access import allowed
+from .bundles import reviews_each_group
 from .choices import DecisionChoices, ReviewStatusChoices, RoundStatusChoices
 from .filters import covered_objects
 from .models import Review, ReviewItem, ReviewPolicy
@@ -59,6 +61,18 @@ def annotate(policy, queryset=None, today=None):
         covered = covered.filter(pk__in=queryset.values('pk'))
     last = _decided(policy).filter(object_id=OuterRef('pk')).order_by('-review__completed_at')
     tz = timezone.get_current_timezone()
+    first_due = Value(policy.first_review_due, output_field=DateField())
+    if reviews_each_group(policy):
+        first_due = Coalesce(
+            Cast(
+                ExpressionWrapper(
+                    TruncDate('group__first_review_at', tzinfo=tz) + Value(timedelta(days=policy.review_days)),
+                    output_field=DateTimeField(),
+                ),
+                DateField(),
+            ),
+            first_due,
+        )
     due = Coalesce(
         Cast(
             ExpressionWrapper(
@@ -66,7 +80,7 @@ def annotate(policy, queryset=None, today=None):
             ),
             DateField(),
         ),
-        Value(policy.first_review_due, output_field=DateField()),
+        first_due,
     )
     soon = today + timedelta(days=policy.due_soon_days)
     return covered.annotate(

@@ -186,7 +186,7 @@ class DirectoryGroupSerializer(NetBoxModelSerializer):
         fields = (
             'id', 'url', 'display_url', 'display', 'source', 'external_id', 'name', 'distinguished_name',
             'description', 'when_created', 'in_directory', 'last_synced', 'members_synced', 'policy', 'reviewer',
-            'reviewer_group', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
+            'reviewer_group', 'first_review_at', 'comments', 'tags', 'custom_fields', 'created', 'last_updated',
         )
         read_only_fields = (
             'external_id', 'name', 'distinguished_name', 'description', 'when_created', 'in_directory',

@@ -1,13 +1,16 @@
 """
 Background syncs of sources, in NetBox's worker:
 
-- SourceSchedule runs every 15 minutes and starts a sync of each enabled
-  source whose sync interval has passed;
+- SourceSchedule runs every 15 minutes, starts a sync of each enabled
+  source whose sync interval has passed, and opens the first review of
+  groups whose set time has come;
 - SourceSync syncs one source, for the schedule or "Sync Now".
 """
 from netbox.jobs import JobRunner, system_job
 
+from ..bundles import open_first_reviews
 from ..models import Source
+from ..notices import review_opened
 from ..settings import get_setting
 from .sync import sync_source
 
@@ -41,3 +44,6 @@ class SourceSchedule(JobRunner):
                 # Does nothing while an earlier sync of the source is still waiting or running.
                 job = SourceSync.enqueue_once(instance=source)
                 self.logger.info(f'{source}: job {job.pk}')
+        for review in open_first_reviews():
+            review_opened(review)
+            self.logger.info(f'{review}: first review opened')

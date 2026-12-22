@@ -144,12 +144,14 @@ class DirectoryGroupTable(NetBoxTable):
     in_directory = columns.BooleanColumn(verbose_name=_('In source'))
     members = tables.Column(verbose_name=_('Members'), orderable=False)
     members_synced = columns.DateTimeColumn()
+    first_review_at = columns.DateTimeColumn()
     tags = columns.TagColumn(url_name='plugins:netbox_reviews:directorygroup_list')
 
     class Meta(NetBoxTable.Meta):
         model = DirectoryGroup
         fields = ('pk', 'id', 'name', 'source', 'description', 'distinguished_name', 'policy', 'reviewer',
-                  'reviewer_group', 'in_directory', 'members', 'members_synced', 'last_synced', 'tags')
+                  'reviewer_group', 'first_review_at', 'in_directory', 'members', 'members_synced',
+                  'last_synced', 'tags')
         default_columns = ('pk', 'name', 'source', 'policy', 'reviewer', 'members', 'in_directory', 'members_synced')
 
 
@@ -160,6 +162,8 @@ class DirectoryAccountTable(NetBoxTable):
     enabled = columns.BooleanColumn()
     last_logon = columns.DateTimeColumn()
     when_created = columns.DateTimeColumn()
+    # Written by the sync only, so there are no pages to edit or delete.
+    actions = columns.ActionsColumn(actions=('changelog',))
 
     class Meta(NetBoxTable.Meta):
         model = DirectoryAccount
@@ -179,6 +183,8 @@ class DirectoryMembershipTable(NetBoxTable):
     member_since = columns.DateTimeColumn()
     member_since_source = columns.ChoiceFieldColumn(verbose_name=_('From'))
     removed_at = columns.DateTimeColumn(verbose_name=_('Removed'))
+    # Written by the sync only, so there are no pages to edit or delete.
+    actions = columns.ActionsColumn(actions=('changelog',))
 
     class Meta(NetBoxTable.Meta):
         model = DirectoryMembership

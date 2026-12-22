@@ -7,7 +7,7 @@ Sources and what the plugin reads from them.
   sees and the sync's state.
 - DirectoryGroup, DirectoryAccount and DirectoryMembership mirror the
   source. They are written by the sync and never by hand, apart from a
-  group's review settings (policy, reviewer, reviewer group).
+  group's review settings (policy, reviewer, reviewer group, first review).
 
 Review policies pick memberships like any other object type: "one review
 per group", filtered by group_policy_id, gives one review per group with
@@ -104,6 +104,11 @@ class DirectoryGroup(NetBoxModel):
         to='users.Group', verbose_name=_('reviewer group'), on_delete=models.SET_NULL,
         null=True, blank=True, db_constraint=False, related_name='+',
         help_text=_('Members of this NetBox group may also review.'),
+    )
+    # Cleared once a review of the group is completed: from then on the policy's interval counts.
+    first_review_at = models.DateTimeField(
+        verbose_name=_('first review opens'), null=True, blank=True,
+        help_text=_("When the group's first review opens. Leave blank to follow the policy's schedule."),
     )
     comments = models.TextField(verbose_name=_('comments'), blank=True)
 
