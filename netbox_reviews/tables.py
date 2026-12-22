@@ -88,7 +88,7 @@ class ReviewTable(NetBoxTable):
 
 
 class ReviewItemTable(NetBoxTable):
-    """Every decision ever made (the Decisions list)."""
+    """Every decision ever made (the Review Objects list)."""
     object = columns.TemplateColumn(template_code=OBJECT_LINK, verbose_name=_('Object'), order_by='object_repr')
     object_type = columns.ContentTypeColumn(verbose_name=_('Object type'))
     review = tables.Column(linkify=True)

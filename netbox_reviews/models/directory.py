@@ -51,7 +51,7 @@ class Source(JobsMixin, NetBoxModel):
         ordering = ('name',)
         verbose_name = _('source')
         verbose_name_plural = _('sources')
-        # A custom permission action: "sync" on sources allows Sync now.
+        # A custom permission action: "sync" on sources allows Sync Now.
         permissions = (('sync', 'Sync the source now'),)
 
     def __str__(self):

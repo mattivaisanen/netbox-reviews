@@ -2,9 +2,9 @@
 What the plugin adds to other NetBox pages:
 
 - a "Reviews" panel on the page of any object a review policy covers:
-  status under each policy, the open review it is in, "Mark reviewed"
+  status under each policy, the open review it is in, "Mark Reviewed"
   under one-object-per-review policies, and changes since the last review;
-- "Mark reviewed" above object lists that have a one-object-per-review
+- "Mark Reviewed" above object lists that have a one-object-per-review
   policy, for the rows ticked in the table.
 
 Each page asks the database once for the policies of its object type,
@@ -74,7 +74,7 @@ def _changelog_url(obj):
 
 
 class MarkReviewedButton(PluginTemplateExtension):
-    """"Mark reviewed" above lists of a type that has a review policy."""
+    """"Mark Reviewed" above lists of a type that has a review policy."""
     models = None
 
     def list_buttons(self):

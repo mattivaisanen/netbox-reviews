@@ -31,11 +31,11 @@
           <td class="text-end">
             {% if state.open_item %}
               <a href="{{ state.open_item.get_absolute_url }}" class="btn btn-sm btn-outline-primary" title="{{ state.open_item.review }}">
-                <i class="mdi mdi-clipboard-text-outline"></i> {% if state.open_item.is_pending %}{% trans "Review now" %}{% else %}{{ state.open_item.get_decision_display }}{% endif %}
+                <i class="mdi mdi-clipboard-text-outline"></i> {% if state.open_item.is_pending %}{% trans "Review Now" %}{% else %}{{ state.open_item.get_decision_display }}{% endif %}
               </a>
             {% elif state.can_review %}
               <a href="{{ state.record_url }}&return_url={{ request.path|urlencode }}" class="btn btn-sm btn-primary">
-                <i class="mdi mdi-check"></i> {% trans "Mark reviewed" %}
+                <i class="mdi mdi-check"></i> {% trans "Mark Reviewed" %}
               </a>
             {% endif %}
           </td>

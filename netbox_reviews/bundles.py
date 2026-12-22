@@ -5,7 +5,7 @@ A policy's `bundle_by` decides which objects are reviewed together:
 
 - '' (BUNDLE_ALL): every object the policy covers, in one review;
 - 'object' (BUNDLE_OBJECT): one object per review, recorded at once with
-  "Mark reviewed" (the plugin's behaviour before reviews had rounds);
+  "Mark Reviewed" (the plugin's behaviour before reviews had rounds);
 - a foreign key name, e.g. 'site', 'owner' or 'group': one review per
   value of that field. Objects with the field empty share one review.
 

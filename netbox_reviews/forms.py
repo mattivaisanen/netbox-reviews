@@ -237,7 +237,7 @@ class ReviewEditForm(forms.Form):
 
 
 class DecisionForm(forms.Form):
-    """One object's checklist answers and decision ("Submit and next")."""
+    """One object's checklist answers and decision ("Submit and Next")."""
     decision = forms.ChoiceField(
         choices=[(value, label) for value, label in DecisionChoices if value != DecisionChoices.PENDING],
         widget=forms.RadioSelect(attrs={'class': 'btn-check'}), label=_('Decision'),
@@ -308,7 +308,7 @@ class ReviewFilterForm(NetBoxModelFilterSetForm):
     status = forms.MultipleChoiceField(choices=RoundStatusChoices, required=False, label=_('Status'))
     bundled = forms.NullBooleanField(
         required=False, label=_('Bundled'), widget=YES_NO,
-        help_text=_('No: only the one-object reviews made by "Mark reviewed".'),
+        help_text=_('No: only the one-object reviews made by "Mark Reviewed".'),
     )
     reviewer_id = DynamicModelMultipleChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
     reviewer_group_id = DynamicModelMultipleChoiceField(
@@ -517,7 +517,7 @@ class DirectoryGroupFilterForm(NetBoxModelFilterSetForm):
 
 
 class FindGroupsForm(forms.Form):
-    """The search box of the "Add groups" page."""
+    """The search box of the "Add Groups" page."""
     q = forms.CharField(
         min_length=2, max_length=100, label=_('Group name'),
         help_text=_('Part of the group name or description. Searches the whole directory.'),

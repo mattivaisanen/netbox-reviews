@@ -6,7 +6,7 @@ everywhere:
 - decide(): one object's checklist answers and decision. A decision can be
   changed until the review is completed; every change is an audit event.
 - complete_review() / cancel_review(): close a review.
-- record_review(): "Mark reviewed" under a one-object-per-review policy,
+- record_review(): "Mark Reviewed" under a one-object-per-review policy,
   a review opened, decided and completed in one step.
 - close_follow_up(): what a Remove or Issue found decision left to do.
 
@@ -175,11 +175,11 @@ def complete_review(review, user, comment=''):
 
 
 def cancel_review(review, user, reason):
-    """Cancel an open review (e.g. opened by mistake). It is kept, marked Cancelled."""
+    """Cancel an open review (e.g. opened by mistake). It is kept, marked Canceled."""
     if not review.is_open:
         raise ValidationError(_('This review is already closed.'))
     if not (reason or '').strip():
-        raise ValidationError({'reason': _('Say why the review is cancelled.')})
+        raise ValidationError({'reason': _('Say why the review is canceled.')})
     review.snapshot()
     review.status = RoundStatusChoices.CANCELLED
     review.closing_comment = reason.strip()
@@ -220,7 +220,7 @@ def mark_scope(item, state):
 
 def record_review(policy, obj, user, decision, comment='', checks=()):
     """
-    "Mark reviewed" under a one-object-per-review policy: open a review of
+    "Mark Reviewed" under a one-object-per-review policy: open a review of
     `obj`, decide and complete it, all at once. Who may review is checked
     by the caller (status.can_review).
     """

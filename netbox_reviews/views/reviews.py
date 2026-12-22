@@ -4,7 +4,7 @@ Reviews and their objects.
 The review page has tabs: Review (details, progress, Continue), Objects
 (the list, with bulk approve), Audit trail, Report and NetBox's Changelog.
 Continue opens the next object waiting for a decision on its own page;
-"Submit and next" saves it and opens the next one.
+"Submit and Next" saves it and opens the next one.
 """
 from django.contrib import messages
 from django.contrib.contenttypes.models import ContentType
@@ -353,7 +353,7 @@ class CompleteReviewView(ReviewActionMixin, View):
 
 @register_model_view(Review, 'cancel', path='cancel')
 class CancelReviewView(ReviewActionMixin, View):
-    """Cancel an open review (e.g. opened by mistake). It is kept, marked Cancelled."""
+    """Cancel an open review (e.g. opened by mistake). It is kept, marked Canceled."""
     template_name = 'netbox_reviews/review_cancel.html'
 
     def _review(self, request, pk):
@@ -370,7 +370,7 @@ class CancelReviewView(ReviewActionMixin, View):
         if form.is_valid():
             try:
                 cancel_review(review, request.user, form.cleaned_data['reason'])
-                messages.success(request, _('Review cancelled.'))
+                messages.success(request, _('Review canceled.'))
                 return redirect(review.get_absolute_url())
             except ValidationError as error:
                 messages.error(request, error_text(error))
@@ -402,7 +402,7 @@ class ReviewReportView(ConditionalLoginRequiredMixin, View):
 
 @register_model_view(ReviewItem, 'list', path='', detail=False)
 class ReviewItemListView(generic.ObjectListView):
-    """Decisions: every decision ever made."""
+    """Review Objects: every decision ever made."""
     queryset = ReviewItem.objects.select_related('review', 'policy', 'object_type', 'decided_by')
     filterset = filtersets.ReviewItemFilterSet
     filterset_form = forms.ReviewItemFilterForm
@@ -415,7 +415,7 @@ class ReviewItemView(generic.ObjectView):
     """
     One object of a review: its data, changes since its last review, the
     checklist and the decision. While the review is open its reviewers
-    decide here; "Submit and next" saves and opens the next object.
+    decide here; "Submit and Next" saves and opens the next object.
     """
     queryset = ReviewItem.objects.select_related('review', 'review__policy', 'object_type', 'decided_by')
     template_name = 'netbox_reviews/reviewitem.html'
@@ -459,7 +459,7 @@ class ReviewItemView(generic.ObjectView):
         }
 
     def post(self, request, pk):
-        """Save the decision; "Submit and next" (the default button) moves on to the next object."""
+        """Save the decision; "Submit and Next" (the default button) moves on to the next object."""
         item = get_object_or_404(self.queryset.restrict(request.user, 'view'), pk=pk)
         review = item.review
         form = forms.DecisionForm(review.checklist, request.POST)
@@ -513,7 +513,7 @@ class CloseFollowUpView(ConditionalLoginRequiredMixin, View):
 
 class MarkReviewedView(ConditionalLoginRequiredMixin, View):
     """
-    "Mark reviewed" under one-object-per-review policies: one object, or
+    "Mark Reviewed" under one-object-per-review policies: one object, or
     many at once with the same decision, comment and checklist answers.
     Opened from an object's Reviews panel, or from an object list with the
     ticked rows: ?object_type=<id>&pk=<id>&pk=<id>[&policy=<id>].

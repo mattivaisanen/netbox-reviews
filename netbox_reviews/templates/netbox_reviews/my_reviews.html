@@ -12,7 +12,7 @@
 </div>
 
 <div class="card">
-  <h2 class="card-header">{% trans "Single objects due" %}</h2>
+  <h2 class="card-header">{% trans "Single Objects Due" %}</h2>
   <table class="table table-hover">
     <thead>
       <tr><th>{% trans "Object" %}</th><th>{% trans "Policy" %}</th><th>{% trans "Last reviewed" %}</th><th>{% trans "Due" %}</th><th>{% trans "Status" %}</th><th></th></tr>
@@ -27,7 +27,7 @@
           <td>{% include 'netbox_reviews/inc/status_badge.html' with item=row %}</td>
           <td class="text-end">
             <a href="{% url 'plugins:netbox_reviews:record_review' %}?object_type={{ row.policy.object_type_id }}&pk={{ row.object.pk }}&policy={{ row.policy.pk }}&return_url={{ request.get_full_path|urlencode }}"
-               class="btn btn-sm btn-outline-primary"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Mark reviewed" %}</a>
+               class="btn btn-sm btn-outline-primary"><i class="mdi mdi-check" aria-hidden="true"></i> {% trans "Mark Reviewed" %}</a>
           </td>
         </tr>
       {% empty %}

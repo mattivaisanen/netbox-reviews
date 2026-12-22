@@ -10,7 +10,7 @@ New:
 - Reviews as a round over a bundle of objects: one review per owner by
   default, or per any relation, per policy or per object. Reviews open on
   schedule (or by hand), with a fixed list of objects.
-- Guided reviewing: **Continue** and **Submit and next** through the
+- Guided reviewing: **Continue** and **Submit and Next** through the
   objects, a checklist per object, and bulk approve for objects with no
   failed check (when the policy allows it).
 - Decisions *Approve*, *Corrected*, *Issue found* and *Remove*; the last
@@ -57,6 +57,9 @@ Changed:
   in the REST API for others and in webhooks.
 - Permissions limited to some policies or reviews are followed everywhere.
 - A reviewer with several objects due gets one notification per policy.
+- Buttons, colors and menu names follow NetBox and are the same on every
+  page: **Filter** and **Clear** above the reports, gray export buttons, and
+  yellow for *Pending*. The menu uses the same names as the pages.
 - `history/` and `record/` addresses lead to the new pages.
 - `netbox_reviews.public` API version 3: `open_review_id`,
   `open_review_for()` and an optional `user` argument.
@@ -67,7 +70,7 @@ Fixed:
 - An object matching a filter in several ways was counted several times.
 - The Reviews column of the policy list showed an internal name.
 - Text starting with `=`, `+`, `-` or `@` was exported as a formula.
-- A wrong address on Mark reviewed gave a server error.
+- A wrong address on Mark Reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
 
 Upgrading: run `migrate`. Users of AD Group Review follow

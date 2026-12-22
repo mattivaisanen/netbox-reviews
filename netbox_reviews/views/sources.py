@@ -174,7 +174,7 @@ class DirectoryGroupListView(generic.ObjectListView):
     filterset = filtersets.DirectoryGroupFilterSet
     filterset_form = forms.DirectoryGroupFilterForm
     table = tables.DirectoryGroupTable
-    # Groups come from a source (Add groups on the source's page), so there is no Add or Import.
+    # Groups come from a source (Add Groups on the source's page), so there is no Add or Import.
     actions = (BulkExport, BulkEdit, BulkDelete)
 
 

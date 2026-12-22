@@ -35,7 +35,7 @@ review. Superusers always may.
 
 ## Reviews
 
-A review opens on schedule, or by hand with **Open review** on the
+A review opens on schedule, or by hand with **Open Review** on the
 policy. It holds a fixed list of objects taken when it opened; objects
 added later are shown with an **Add them** button. Tabs:
 
@@ -47,7 +47,7 @@ added later are shown with an **Add them** button. Tabs:
 | Report | The report as it will be printed. |
 
 **Continue** opens the next undecided object. On the object page, answer
-the checklist, pick a decision and press **Submit and next**:
+the checklist, pick a decision and press **Submit and Next**:
 
 | Decision | Meaning |
 |---|---|
@@ -75,9 +75,9 @@ status turns to a retired status, or a sync finds the membership removed.
 
 1. Add a source under **Reviews → Setup → Sources** and its connection
    settings in `configuration.py` (see [Configuration](configuration.md)).
-2. On the source, **Add groups**: search the directory by name, tick the
+2. On the source, **Add Groups**: search the directory by name, tick the
    groups, and pick the policy and reviewer.
-3. The source syncs on its interval (or **Sync now**) and copies the
+3. The source syncs on its interval (or **Sync Now**) and copies the
    members of every group under a policy.
 4. Each group gets its own review. For each member the reviewer sees the
    account type, whether it is enabled, its age, last logon and how long
@@ -89,7 +89,7 @@ status turns to a retired status, or a sync finds the membership removed.
 |---|---|
 | My reviews | Open reviews you may decide, and open follow-ups. |
 | Reviews | Every review, filterable by policy, status and due date. |
-| Decisions | Every decision across reviews, filterable. |
+| Review Objects | Every decision across reviews, filterable. |
 | Review status | Per policy: covered objects, on time, overdue. CSV export. |
 | Audit summary | All reviews in a period: printable, CSV, Excel, or an audit pack (ZIP) with every review report. |
 

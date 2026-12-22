@@ -41,7 +41,7 @@ AD_DEFAULTS = {
     'group_filter': '(objectClass=group)',
     # Where member accounts are searched for (one DN or a list). Empty: base_dn.
     'user_base_dn': '',
-    # Most groups shown for one search on the "Add groups" page.
+    # Most groups shown for one search on the "Add Groups" page.
     'search_limit': 50,
 }
 

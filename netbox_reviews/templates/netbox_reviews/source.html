@@ -6,13 +6,13 @@
 {% block extra_controls %}
   {% if perms.netbox_reviews.add_directorygroup and not problems %}
     <a href="{% url 'plugins:netbox_reviews:source_add_groups' pk=object.pk %}" class="btn btn-primary">
-      <i class="mdi mdi-account-multiple-plus" aria-hidden="true"></i> {% trans "Add groups" %}
+      <i class="mdi mdi-account-multiple-plus" aria-hidden="true"></i> {% trans "Add Groups" %}
     </a>
   {% endif %}
   {% if perms.netbox_reviews.sync_source and not problems %}
     <form action="{% url 'plugins:netbox_reviews:source_sync' pk=object.pk %}" method="post" class="d-inline">
       {% csrf_token %}
-      <button type="submit" class="btn btn-outline-primary"><i class="mdi mdi-sync" aria-hidden="true"></i> {% trans "Sync now" %}</button>
+      <button type="submit" class="btn btn-outline-primary"><i class="mdi mdi-sync" aria-hidden="true"></i> {% trans "Sync Now" %}</button>
     </form>
   {% endif %}
 {% endblock %}
@@ -39,7 +39,7 @@
   </div>
   <div class="col col-md-6">
     <div class="card">
-      <h2 class="card-header">{% trans "Data read" %}</h2>
+      <h2 class="card-header">{% trans "Data Read" %}</h2>
       <table class="table table-hover attr-table">
         <tr><th scope="row">{% trans "Groups" %}</th><td><a href="{% url 'plugins:netbox_reviews:directorygroup_list' %}?source_id={{ object.pk }}">{{ group_count }}</a></td></tr>
         <tr><th scope="row">{% trans "Groups under review" %}</th><td><a href="{% url 'plugins:netbox_reviews:directorygroup_list' %}?source_id={{ object.pk }}&under_review=true">{{ reviewed_count }}</a></td></tr>

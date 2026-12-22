@@ -38,7 +38,7 @@ class PageTests(TestCase):
 
     def test_object_page_shows_panel(self):
         response = self.client.get(self.site.get_absolute_url())
-        self.assertContains(response, 'Mark reviewed')
+        self.assertContains(response, 'Mark Reviewed')
         self.assertContains(response, self.policy.name)
 
     def test_list_has_mark_reviewed_button(self):
@@ -132,7 +132,7 @@ class ReviewFlowTests(TestCase):
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(self.url(name)).status_code, 200)
 
-        # "Continue" opens the first pending object; "Submit and next" goes on to the next one.
+        # "Continue" opens the first pending object; "Submit and Next" goes on to the next one.
         first = self.client.get(self.url('review_continue'))
         self.assertEqual(first.status_code, 302)
         item = self.review.items.get(object_id=self.a.pk)
@@ -165,6 +165,17 @@ class ReviewFlowTests(TestCase):
             self.assertEqual(xlsx['Content-Type'], reports.XLSX_TYPE)
         pack = self.client.get(reverse('plugins:netbox_reviews:audit_summary') + '?export=pack')
         self.assertEqual(pack['Content-Type'], 'application/zip')
+
+    def test_filter_bars(self):
+        """The reports filter with the same two buttons, and Clear drops the filter."""
+        for name in ('status_report', 'audit_summary'):
+            with self.subTest(page=name):
+                url = reverse(f'plugins:netbox_reviews:{name}')
+                response = self.client.get(url, {'status': 'overdue', 'control': 'A.1'})
+                self.assertContains(
+                    response, '<button type="submit" class="btn btn-primary">Filter</button>', html=True)
+                self.assertContains(
+                    response, f'<a href="{url}" class="btn btn-outline-secondary">Clear</a>', html=True)
 
     def test_source_pages(self):
         from ..models import Source
