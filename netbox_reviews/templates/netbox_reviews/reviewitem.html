@@ -78,12 +78,17 @@
         {% endif %}
         <div class="card">
           <h2 class="card-header">{% trans "Decision" %}</h2>
-          <div class="card-body">
-            <div class="d-flex flex-wrap gap-2 mb-2" role="group" aria-label="{% trans 'Decision' %}">
-              {% for radio in form.decision %}
-                {{ radio.tag }}
-                <label class="btn {% if radio.data.value == 'approve' %}btn-outline-success{% elif radio.data.value == 'corrected' %}btn-outline-primary{% elif radio.data.value == 'issue' %}btn-outline-warning{% else %}btn-outline-danger{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
-              {% endfor %}
+          {# px-2 is the padding of table cells, so the edges match the checklist above. #}
+          <div class="card-body px-2">
+            {# Text on the left and buttons on the right, like the checklist's rows. #}
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <span>{% blocktrans with name=object.object_repr %}Decision for {{ name }}{% endblocktrans %}</span>
+              <div class="d-flex flex-wrap gap-1" role="group" aria-label="{% trans 'Decision' %}">
+                {% for radio in form.decision %}
+                  {{ radio.tag }}
+                  <label class="btn {% if radio.data.value == 'approve' %}btn-outline-success{% elif radio.data.value == 'corrected' %}btn-outline-primary{% elif radio.data.value == 'issue' %}btn-outline-warning{% else %}btn-outline-danger{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                {% endfor %}
+              </div>
             </div>
             {% for error in form.decision.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             {# The label sits above the box, in line with the buttons over it. #}
@@ -93,7 +98,7 @@
             {% for error in form.comment.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
             {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
           </div>
-          <div class="card-footer text-end">
+          <div class="card-footer px-2 text-end">
             <a href="{{ review.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Back to Review" %}</a>
             <button type="submit" name="_save" class="btn btn-outline-primary">{% trans "Save" %}</button>
             <button type="submit" name="_next" class="btn btn-primary"><i class="mdi mdi-skip-next" aria-hidden="true"></i> {% trans "Submit and Next" %}</button>
