@@ -15,6 +15,7 @@ from netbox.views import generic
 from utilities.views import ConditionalLoginRequiredMixin, register_model_view
 
 from .. import filtersets, forms, reports, tables
+from ..access import allowed
 from ..bundles import open_review
 from ..choices import RoundStatusChoices
 from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, ReviewItem, Source
@@ -88,7 +89,7 @@ class SyncNowView(ConditionalLoginRequiredMixin, View):
 
     def post(self, request, pk):
         require(request, 'netbox_reviews.sync_source')
-        source = get_object_or_404(Source.objects.restrict(request.user, 'view'), pk=pk)
+        source = get_object_or_404(Source.objects.restrict(request.user, 'view').restrict(request.user, 'sync'), pk=pk)
         if problems := connector_for(source).problems():
             messages.error(request, _('The source is not set up: {problems}').format(problems=' '.join(problems)))
             return redirect(source.get_absolute_url())
@@ -186,8 +187,9 @@ class DirectoryGroupView(generic.ObjectView):
         memberships = instance.memberships.filter(removed_at__isnull=True).select_related('account')
         member_table = tables.DirectoryMembershipTable(memberships, exclude=('group',))
         member_table.configure(request)
-        reviews = with_progress(instance.policy.reviews.filter(bundle_key=f'group:{instance.pk}')) \
-            if instance.policy else None
+        reviews = with_progress(
+            instance.policy.reviews.restrict(request.user, 'view').filter(bundle_key=f'group:{instance.pk}'),
+        ) if instance.policy else None
         review_table = None
         if reviews is not None:
             review_table = tables.ReviewTable(reviews.select_related('policy'), exclude=('policy', 'bundle_repr'))
@@ -263,7 +265,7 @@ class StartGroupReviewView(ConditionalLoginRequiredMixin, View):
     def post(self, request, pk):
         require(request, 'netbox_reviews.add_review')
         group = get_object_or_404(DirectoryGroup.objects.restrict(request.user, 'view'), pk=pk)
-        if group.policy is None:
+        if group.policy is None or not allowed(request.user, 'view', group.policy):
             messages.error(request, _('Put the group under a review policy first.'))
             return redirect(group.get_absolute_url())
         result = sync_source(group.source, groups=[group])
@@ -303,7 +305,7 @@ class DirectoryAccountView(generic.ObjectView):
             instance.memberships.select_related('group'), exclude=('account', 'display_name'),
         )
         table.configure(request)
-        decisions = ReviewItem.objects.filter(
+        decisions = ReviewItem.objects.restrict(request.user, 'view').filter(
             object_type__app_label='netbox_reviews', object_type__model='directorymembership',
             object_id__in=instance.memberships.values('pk'),
         ).select_related('review').order_by('-review__created')

@@ -39,6 +39,21 @@ class DirectoryError(Exception):
     """The directory could not be reached or read."""
 
 
+class NotReadable(DirectoryError):
+    """The directory answered, but this entry is gone, hidden from the account, or in another domain."""
+
+
+def _directory_error(message, error):
+    """The exception for a python-ldap error. Only a clear answer about the entry is NotReadable:
+    a timeout or a lost connection says nothing about it."""
+    import ldap
+
+    kind = NotReadable if isinstance(
+        error, (ldap.NO_SUCH_OBJECT, ldap.INSUFFICIENT_ACCESS, ldap.REFERRAL),
+    ) else DirectoryError
+    return kind(f'{message}: {_ldap_message(error)}')
+
+
 #
 # Parsing raw values
 #
@@ -294,6 +309,13 @@ def config_problems(settings):
     return problems
 
 
+def unencrypted(settings):
+    """True when a server is read over plain ldap://, which sends the password as text."""
+    return not settings.get('start_tls') and any(
+        uri.lower().startswith('ldap://') for uri in server_uris(settings).split()
+    )
+
+
 def tls_unverified(settings):
     """True when the server certificate is not checked (tls_verify off)."""
     return settings.get('tls_verify') is False
@@ -395,7 +417,7 @@ class Directory:
                     return
                 page.cookie = cookie
         except ldap.LDAPError as error:
-            raise DirectoryError(f'Search under {base} failed: {_ldap_message(error)}') from error
+            raise _directory_error(f'Search under {base} failed', error) from error
 
     def _read_ranged(self, dn, attribute):
         """
@@ -413,7 +435,7 @@ class Directory:
             except ldap.LDAPError as error:
                 raise DirectoryError(f'Reading {attribute} of {dn} failed: {_ldap_message(error)}') from error
             if not result:
-                return values
+                raise DirectoryError(f'Reading {attribute} of {dn} failed: no answer for the entry.')
             raw = result[0][1]
             # The returned key is "attribute;range=low-high", or just
             # "attribute" when all values fit in one answer.
@@ -422,7 +444,8 @@ class Directory:
                 # Servers other than AD may not know ranges: read it whole.
                 return self._read_whole(dn, attribute)
             if key is None:
-                return values
+                # Part of the list is missing: never pass that off as the whole.
+                raise DirectoryError(f'Reading {attribute} of {dn} failed: the list ended early.')
             values.extend(raw[key])
             high = key.partition(';range=')[2].partition('-')[2]
             if not high or high == '*':
@@ -436,7 +459,9 @@ class Directory:
             result = self.connection.search_s(dn, ldap.SCOPE_BASE, '(objectClass=*)', [attribute])
         except ldap.LDAPError as error:
             raise DirectoryError(f'Reading {attribute} of {dn} failed: {_ldap_message(error)}') from error
-        raw = result[0][1] if result else {}
+        if not result:
+            raise DirectoryError(f'Reading {attribute} of {dn} failed: no answer for the entry.')
+        raw = result[0][1]
         return next((list(v) for k, v in raw.items() if k.lower() == attribute.lower()), [])
 
     def find_groups(self, text, limit=None):
@@ -480,7 +505,11 @@ class Directory:
         return None
 
     def group_members(self, group_dn):
-        """Direct members of one group, with the date each was added when AD records it."""
+        """
+        Direct members of one group, with the date each was added when AD
+        records it. Raises DirectoryError when the list cannot be trusted:
+        a member missing from it counts as removed from the group.
+        """
         import ldap
         from ldap.filter import escape_filter_chars
 
@@ -498,10 +527,21 @@ class Directory:
         # user base DNs) one by one.
         found = {}
         search_filter = f'(memberOf={escape_filter_chars(group_dn)})'
-        for base in _base_dns(self.settings, 'user_base_dn') or _base_dns(self.settings, 'base_dn'):
+        bases = _base_dns(self.settings, 'user_base_dn') or _base_dns(self.settings, 'base_dn')
+        if not member_dns:
+            # Look everywhere for the check below.
+            bases = list(dict.fromkeys([*bases, *_base_dns(self.settings, 'base_dn')]))
+        for base in bases:
             for dn, raw in self._search(base, search_filter, ACCOUNT_ATTRIBUTES):
                 account = parse_account(dn, raw)
                 found[account.distinguished_name.lower()] = account
+        if found and not member_dns:
+            # AD leaves the list out both for an empty group and when it may
+            # not be read. Accounts that name the group tell the two apart.
+            raise DirectoryError(
+                f'The member list of {group_dn} is empty, but {len(found)} accounts say they are members. '
+                'Check that the bind account may read it.'
+            )
         for dn in member_dns:
             if dn.lower() in found:
                 continue
@@ -510,7 +550,7 @@ class Directory:
             try:
                 for entry_dn, raw in self._search(dn, '(objectClass=*)', ACCOUNT_ATTRIBUTES, scope=ldap.SCOPE_BASE):
                     account = parse_account(entry_dn, raw)
-            except DirectoryError:
+            except NotReadable:
                 pass
             found[dn.lower()] = account
 

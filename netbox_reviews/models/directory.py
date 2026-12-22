@@ -254,4 +254,9 @@ class DirectoryMembership(NetBoxModel):
         """Set once a sync found the member gone: closes a Remove follow-up."""
         if self.removed_at is None:
             return ''
+        # In the group again under a newer row: not removed after all.
+        if DirectoryMembership.objects.filter(
+            group=self.group_id, account=self.account_id, removed_at__isnull=True,
+        ).exists():
+            return ''
         return _('Removed from the group; confirmed by sync {date}.').format(date=_when(self.removed_at))

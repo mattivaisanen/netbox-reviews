@@ -55,7 +55,8 @@ can read what the plugin needs.
 | `user_base_dn` | `base_dn` | Where member accounts are looked up. |
 | `search_limit` | `50` | Most groups shown for one search on Add groups. |
 
-The source's page lists missing or unsafe settings.
+The source's page lists missing or unsafe settings, such as an unencrypted
+connection.
 
 ## Event Rules
 
@@ -70,5 +71,8 @@ scripts:
 | Review completed | A review is completed. | The review |
 | Follow-up open | A follow-up is still open the policy's follow-up days after its review completed. | The review |
 | Source sync failed | A sync ends with errors. | The source |
+| Review policy filter broken | A policy's filter no longer works. Daily until fixed. | The policy |
 
-Each is sent once per review (reminders once per reminder day).
+Each is sent once per review (reminders once per reminder day). Under
+per-object policies Event Rules run for each object, while a reviewer gets
+one notification per policy.

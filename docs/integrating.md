@@ -23,9 +23,12 @@ Django's apps only when you call a function.
 | Name | What it does |
 |---|---|
 | `API_VERSION` | `3`. |
-| `review_status(obj)` | A list of `ReviewStatus` (`policy_id`, `policy_name`, `last_reviewed`, `reviewed_by`, `due`, `status`, `overdue`, `open_review_id`), one per enabled policy that covers `obj`. |
-| `open_review_for(obj)` | `(review name, URL)` for each open review that holds `obj`. |
+| `review_status(obj, user=None)` | A list of `ReviewStatus` (`policy_id`, `policy_name`, `last_reviewed`, `reviewed_by`, `due`, `status`, `overdue`, `open_review_id`), one per enabled policy that covers `obj`. |
+| `open_review_for(obj, user=None)` | `(review name, URL)` for each open review that holds `obj`. |
 | `STATUS_OK`, `STATUS_DUE_SOON`, `STATUS_OVERDUE`, `STATUS_NEVER` | Values of `ReviewStatus.status`. |
+
+Give `user` when showing the result to someone: policies and reviews they
+may not view are left out.
 
 Version 3 added `open_review_id` and `open_review_for()`; `last_reviewed`
 is now when the last completed review holding the object was completed. Version 2

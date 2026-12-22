@@ -66,9 +66,10 @@ class ReviewStatus:
         return self.status == STATUS_OVERDUE
 
 
-def review_status(obj):
+def review_status(obj, user=None):
     """[ReviewStatus] for every enabled review policy that covers `obj`
-    (empty if none does)."""
+    (empty if none does). Give `user` when showing the result to someone:
+    policies and open reviews they may not view are then left out."""
     from .status import states_for
 
     if obj is None or obj.pk is None:
@@ -83,12 +84,13 @@ def review_status(obj):
             status=state.status,
             open_review_id=state.open_item.review_id if state.open_item else None,
         )
-        for state in states_for(obj)
+        for state in states_for(obj, user)
     ]
 
 
-def open_review_for(obj):
-    """(review name, URL) of each open review `obj` is in, under any policy."""
+def open_review_for(obj, user=None):
+    """(review name, URL) of each open review `obj` is in, under any policy.
+    With `user`, only those the user may view."""
     from django.contrib.contenttypes.models import ContentType
 
     from .choices import RoundStatusChoices
@@ -100,5 +102,7 @@ def open_review_for(obj):
         object_type=ContentType.objects.get_for_model(obj), object_id=obj.pk,
         review__status=RoundStatusChoices.OPEN,
     ).select_related('review')
+    if user is not None:
+        items = items.restrict(user, 'view')
     return [(item.review.name, item.get_absolute_url()) for item in items]
 

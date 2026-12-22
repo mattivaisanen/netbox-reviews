@@ -1,10 +1,12 @@
+from django.http import QueryDict
 from rest_framework import serializers
 
 from core.models import ObjectType
-from netbox.api.fields import ChoiceField, ContentTypeField
+from netbox.api.fields import ChoiceField, ContentTypeField, RelatedObjectCountField
 from netbox.api.serializers import NetBoxModelSerializer, ValidatedModelSerializer
 from users.api.serializers import GroupSerializer, OwnerSerializer, UserSerializer
 
+from ..access import items_with_visible_data
 from ..choices import (
     AccountTypeChoices, CheckResultChoices, DecisionChoices, FollowUpChoices, MemberSinceSourceChoices,
     RoundStatusChoices, ScopeChoices, SourceKindChoices,
@@ -23,6 +25,7 @@ class ReviewPolicySerializer(NetBoxModelSerializer):
     object_type = ContentTypeField(queryset=object_types())
     reviewer_group = GroupSerializer(nested=True, required=False, allow_null=True)
     escalation_group = GroupSerializer(nested=True, required=False, allow_null=True)
+    review_count = RelatedObjectCountField('reviews')
 
     class Meta:
         model = ReviewPolicy
@@ -31,9 +34,16 @@ class ReviewPolicySerializer(NetBoxModelSerializer):
             'columns', 'interval_days', 'review_days', 'due_soon_days', 'reminder_days', 'first_review_due',
             'reviewer_group', 'escalation_group', 'allow_bulk_approve', 'block_self_review', 'checklist',
             'instructions', 'control_reference', 'follow_up_days', 'retired_statuses', 'enabled',
-            'tags', 'custom_fields', 'created', 'last_updated',
+            'review_count', 'tags', 'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')
+
+    def to_internal_value(self, data):
+        # In 0.1.0 "checklist" was a text, now called "instructions". Clients that still send a text keep working.
+        if isinstance(data, dict) and not isinstance(data, QueryDict) and isinstance(data.get('checklist'), str):
+            data = dict(data)
+            data.setdefault('instructions', data.pop('checklist'))
+        return super().to_internal_value(data)
 
 
 class ReviewSerializer(ValidatedModelSerializer):
@@ -70,6 +80,8 @@ class ReviewItemSerializer(ValidatedModelSerializer):
     scope_state = ChoiceField(choices=ScopeChoices, read_only=True)
     follow_up = ChoiceField(choices=FollowUpChoices, read_only=True)
     decided_by = UserSerializer(nested=True, read_only=True)
+    # The object's data when decided (object_data). Null for users who may not view the object.
+    snapshot = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
         model = ReviewItem
@@ -80,6 +92,14 @@ class ReviewItemSerializer(ValidatedModelSerializer):
         )
         read_only_fields = fields
         brief_fields = ('id', 'url', 'display', 'object_repr', 'decision', 'decided_at')
+
+    def get_snapshot(self, obj) -> dict | None:
+        # Checked once for all rows of a page. Event rules serialize without a request, so without a user.
+        if not hasattr(self, '_visible'):
+            request = self.context.get('request')
+            page = self.parent.instance if isinstance(self.parent, serializers.ListSerializer) else None
+            self._visible = items_with_visible_data(request.user if request else None, page or [obj])
+        return obj.object_data if obj.pk in self._visible else None
 
 
 class DecideSerializer(serializers.Serializer):
@@ -95,7 +115,7 @@ class DecideSerializer(serializers.Serializer):
 class MarkReviewedSerializer(serializers.Serializer):
     """Input of POST review-objects/: mark one object reviewed under a one-object-per-review policy.
     "result" (confirmed, corrected, issues) is the 0.1 name of "decision" and still accepted."""
-    policy = serializers.PrimaryKeyRelatedField(queryset=ReviewPolicy.objects.filter(enabled=True))
+    policy = serializers.PrimaryKeyRelatedField(queryset=ReviewPolicy.objects.none())
     object_id = serializers.IntegerField(min_value=1)
     decision = serializers.ChoiceField(choices=DecisionChoices.DECIDED, required=False)
     result = serializers.ChoiceField(choices=('confirmed', 'corrected', 'issues'), required=False)
@@ -103,6 +123,10 @@ class MarkReviewedSerializer(serializers.Serializer):
     checks = serializers.ListField(
         child=serializers.ChoiceField(choices=CheckResultChoices), required=False, default=list,
     )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['policy'].queryset = ReviewPolicy.objects.restrict(user, 'view').filter(enabled=True)
 
     def validate(self, data):
         old = {'confirmed': DecisionChoices.APPROVE, 'corrected': DecisionChoices.CORRECTED,

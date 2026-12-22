@@ -1,8 +1,8 @@
 """
 Copies AD Group Review's data (the netbox_group_review plugin) into this
-plugin. Used by migration 0010 during `migrate`, and by the
-import_group_review command, which can show what it would copy
-(--dry-run) and run again safely: rows already copied are skipped.
+plugin. Run with the import_group_review command, which can show what it
+would copy (--dry-run) and run again safely: rows already copied are
+skipped.
 
 The old tables are read with plain SQL, so this works whether
 netbox_group_review is still installed or already out of PLUGINS (with
@@ -90,7 +90,7 @@ def _facts(item):
 
 
 class Importer:
-    """One run of the copy. `apps` is Django's app registry, or a migration's historical one."""
+    """One run of the copy. `apps` is Django's app registry."""
 
     def __init__(self, apps, dry_run=False):
         self.apps = apps
@@ -308,9 +308,8 @@ class Importer:
     #
 
     def _repoint(self, groups, accounts, memberships):
-        """Move tags, journal entries, bookmarks and subscriptions to the new objects."""
-        if self.dry_run:
-            return
+        """Move tags, journal entries, bookmarks and subscriptions to the new objects. AD Group Review
+        no longer shows them afterwards. A dry run only counts them."""
         tables = (
             ('extras_taggeditem', 'content_type_id', 'object_id', 'tag assignments'),
             ('extras_journalentry', 'assigned_object_type_id', 'assigned_object_id', 'journal entries'),
@@ -324,6 +323,14 @@ class Importer:
             new_type = self.types[TYPE_MAP[old_name]]
             with connection.cursor() as cursor:
                 for table, type_column, id_column, label in tables:
+                    if self.dry_run:
+                        cursor.execute(
+                            f'SELECT count(*) FROM {table} WHERE {type_column} = %s AND {id_column} = ANY(%s)',
+                            [old_type.pk, list(mapping)],
+                        )
+                        if count := cursor.fetchone()[0]:
+                            self.result.add(label, count)
+                        continue
                     for old_id, new in mapping.items():
                         cursor.execute(
                             f'UPDATE {table} SET {type_column} = %s, {id_column} = %s '

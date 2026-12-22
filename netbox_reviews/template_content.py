@@ -44,7 +44,7 @@ class ReviewsPanel(PluginTemplateExtension):
         user = request.user
         if not user.has_perm(f'{APP}.view_reviewpolicy') or not policies_for_type(type(obj)).exists():
             return ''
-        states = states_for(obj)
+        states = states_for(obj, user)
         if not states:
             return ''
 

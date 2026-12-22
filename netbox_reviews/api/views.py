@@ -15,7 +15,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired
+from netbox.api.authentication import IsAuthenticatedOrLoginNotRequired, TokenPermissions
 from netbox.api.viewsets import NetBoxModelViewSet, NetBoxReadOnlyModelViewSet
 
 from .. import filtersets, public, reports
@@ -31,16 +31,85 @@ def _errors(error):
     return ValidationError(getattr(error, 'message_dict', None) or {'detail': error.messages})
 
 
+class ActionPermissions(TokenPermissions):
+    """
+    NetBox asks for "add" on every POST. The actions in the viewset's
+    `action_permissions` ask for the permission named there instead. The
+    check that the token may write stays.
+    """
+
+    def _use_action(self, view):
+        if permission := getattr(view, 'action_permissions', {}).get(view.action):
+            self.perms_map = {**self.perms_map, 'POST': [f'%(app_label)s.{permission}_%(model_name)s']}
+
+    def has_permission(self, request, view):
+        self._use_action(view)
+        return super().has_permission(request, view)
+
+    def has_object_permission(self, request, view, obj):
+        self._use_action(view)
+        return super().has_object_permission(request, view, obj)
+
+
+class ActionPermissionsMixin:
+    """Uses `action_permissions` ({action: permission}) also to pick the objects an action may touch."""
+    permission_classes = [ActionPermissions]
+    action_permissions = {}
+
+    def initial(self, request, *args, **kwargs):
+        queryset = self.queryset
+        super().initial(request, *args, **kwargs)
+        if permission := self.action_permissions.get(self.action):
+            self.queryset = queryset.restrict(request.user, permission)
+
+
+def _mark_reviewed(request):
+    """Mark one object reviewed under a one-object-per-review policy, and return the decision."""
+    if not request.user.has_perm('netbox_reviews.change_reviewitem'):
+        raise PermissionDenied()
+    data = serializers.MarkReviewedSerializer(data=request.data, user=request.user)
+    data.is_valid(raise_exception=True)
+    policy = data.validated_data['policy']
+    if not policy.per_object:
+        raise ValidationError({'policy': 'This policy reviews objects in bundles: decide in its open review.'})
+    model = policy.object_type.model_class()
+    if model is None:
+        raise ValidationError({'policy': 'The object type of this policy is not installed.'})
+    obj = reports.visible(request.user, model).filter(pk=data.validated_data['object_id']).first()
+    if obj is None or not covered_objects(policy).filter(pk=obj.pk).exists():
+        raise ValidationError({'object_id': 'This policy does not cover such an object.'})
+    if not can_review(request.user, policy, obj):
+        raise PermissionDenied('You may not review this object under this policy.')
+    try:
+        item = record_review(
+            policy, obj, request.user, data.validated_data['decision'], data.validated_data['comment'],
+            checks=data.validated_data['checks'],
+        )
+    except DjangoPermissionDenied as error:
+        raise PermissionDenied(str(error))
+    except DjangoValidationError as error:
+        raise _errors(error)
+    return Response(serializers.ReviewItemSerializer(item, context={'request': request}).data,
+                    status=http_status.HTTP_201_CREATED)
+
+
 class ReviewPolicyViewSet(NetBoxModelViewSet):
     queryset = ReviewPolicy.objects.select_related('object_type', 'reviewer_group', 'escalation_group')
     serializer_class = serializers.ReviewPolicySerializer
     filterset_class = filtersets.ReviewPolicyFilterSet
 
 
-class ReviewViewSet(NetBoxReadOnlyModelViewSet):
+class ReviewViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
     queryset = Review.objects.select_related('policy', 'reviewer', 'reviewer_group', 'owner')
     serializer_class = serializers.ReviewSerializer
     filterset_class = filtersets.ReviewFilterSet
+    # Completing also needs to be one of the reviewers, and marking reviewed
+    # the change permission on review objects: both are checked further on.
+    action_permissions = {'complete': 'view', 'cancel': 'change', 'create': 'view'}
+
+    def create(self, request, *args, **kwargs):
+        """Mark one object reviewed: the 0.1.0 address of POST /review-objects/, still accepted."""
+        return _mark_reviewed(request)
 
     def _close(self, request, pk, close):
         review = self.get_object()
@@ -62,15 +131,14 @@ class ReviewViewSet(NetBoxReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk):
         """Cancel an open review; needs the change permission on reviews."""
-        if not request.user.has_perm('netbox_reviews.change_review'):
-            raise PermissionDenied()
         return self._close(request, pk, lambda review, data: cancel_review(review, request.user, data['reason']))
 
 
-class ReviewItemViewSet(NetBoxReadOnlyModelViewSet):
+class ReviewItemViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
     queryset = ReviewItem.objects.select_related('review', 'policy', 'object_type', 'decided_by')
     serializer_class = serializers.ReviewItemSerializer
     filterset_class = filtersets.ReviewItemFilterSet
+    action_permissions = {'decide': 'change', 'create': 'change'}
 
     @action(detail=True, methods=['post'])
     def decide(self, request, pk):
@@ -88,43 +156,21 @@ class ReviewItemViewSet(NetBoxReadOnlyModelViewSet):
         return Response(self.get_serializer(item).data)
 
     def create(self, request, *args, **kwargs):
-        """Mark one object reviewed under a one-object-per-review policy (the 0.1 POST /reviews/)."""
-        if not request.user.has_perm('netbox_reviews.change_reviewitem'):
-            raise PermissionDenied()
-        data = serializers.MarkReviewedSerializer(data=request.data)
-        data.is_valid(raise_exception=True)
-        policy = data.validated_data['policy']
-        if not policy.per_object:
-            raise ValidationError({'policy': 'This policy reviews objects in bundles: decide in its open review.'})
-        model = policy.object_type.model_class()
-        obj = reports.visible(request.user, model).filter(pk=data.validated_data['object_id']).first()
-        covered = covered_objects(policy)
-        if obj is None or covered is None or not covered.filter(pk=obj.pk).exists():
-            raise ValidationError({'object_id': 'This policy does not cover such an object.'})
-        if not can_review(request.user, policy, obj):
-            raise PermissionDenied('You may not review this object under this policy.')
-        try:
-            item = record_review(
-                policy, obj, request.user, data.validated_data['decision'], data.validated_data['comment'],
-                checks=data.validated_data['checks'],
-            )
-        except DjangoValidationError as error:
-            raise _errors(error)
-        return Response(self.get_serializer(item).data, status=http_status.HTTP_201_CREATED)
+        """Mark one object reviewed under a one-object-per-review policy."""
+        return _mark_reviewed(request)
 
 
-class SourceViewSet(NetBoxModelViewSet):
+class SourceViewSet(ActionPermissionsMixin, NetBoxModelViewSet):
     queryset = Source.objects.prefetch_related('tags')
     serializer_class = serializers.SourceSerializer
     filterset_class = filtersets.SourceFilterSet
+    action_permissions = {'sync': 'sync'}
 
     @action(detail=True, methods=['post'])
     def sync(self, request, pk):
         """Sync the source now, in the background worker. Returns the job."""
         from ..sources.jobs import SourceSync
 
-        if not request.user.has_perm('netbox_reviews.sync_source'):
-            raise PermissionDenied()
         job = SourceSync.enqueue(instance=self.get_object(), user=request.user)
         return Response({'job': job.pk, 'url': request.build_absolute_uri(job.get_absolute_url())},
                         status=http_status.HTTP_202_ACCEPTED)
@@ -180,5 +226,5 @@ class ReviewStatusView(APIView):
                 'reviewed_by': state.reviewed_by, 'due': state.due, 'status': state.status,
                 'open_review': state.open_review_id,
             }
-            for state in public.review_status(obj)
+            for state in public.review_status(obj, request.user)
         ])

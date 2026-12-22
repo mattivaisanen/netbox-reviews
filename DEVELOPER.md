@@ -50,7 +50,9 @@ How the plugin is put together, and why.
 | `filters.py` | A policy's filter: the model's own FilterSet on the stored query string. |
 | `reports.py` | Report rows, checksum, CSV/Excel, audit pack. |
 | `sources/` | Connector interface (`__init__.py`), AD connector (`ad.py`), settings (`config.py`), sync into the directory tables (`sync.py`), sync jobs. |
-| `importer.py` | Copy of AD Group Review's data (migration 0010, `import_group_review`). |
+| `access.py` | Permission checks on single objects, and who may see an object's saved data. |
+| `redact.py` | Which fields count as secrets and are never copied into a review. |
+| `importer.py` | Copy of AD Group Review's data (`import_group_review`). |
 | `public.py` | The stable interface for other plugins. |
 | `views/`, `forms.py`, `filtersets.py`, `tables.py`, `urls.py`, `navigation.py`, `api/` | Standard NetBox UI and REST API. |
 
@@ -71,6 +73,27 @@ A reviewed model can define, all optional:
   block-self-review;
 - `review_removed()`: a note when the object counts as removed, which
   closes a *Remove* follow-up.
+
+## The object's saved data
+
+Each decision keeps the object's data in `ReviewItem.object_data`, without
+fields named like secrets (`redact.py`). It must not be named `snapshot`,
+a method NetBox calls on every change-logged object; only the REST API
+field keeps that name. Users see it if they may view the object, or, once
+it is deleted, every object of its type.
+
+## When a directory read cannot be trusted
+
+A member missing from a sync counts as removed, so a doubtful read raises
+an error and changes nothing:
+
+- a timeout or lost connection fails the group; only "no such object", "no
+  access" and referrals to another domain keep a member by its DN;
+- an account that can only be read by DN is matched to the known account
+  with that DN;
+- AD leaves out the member list both for an empty group and when it may
+  not be read. If accounts still name the group in `memberOf`, it is an
+  error. If those are hidden too, the two cannot be told apart.
 
 ## Review status in the database
 
@@ -112,6 +135,8 @@ no longer exists.
 | `netbox.registry['filtersets']` | Find a model's FilterSet for policy filters. | `filters.py` |
 | `ObjectType.objects.with_feature('bookmarks')` | Which object types are offered (real NetBox objects). | `filters.py` |
 | `utilities.serialization.serialize_object` / `serialize_object()` | The object's data saved with each decision. | `recording.py` |
+| `user._object_perm_cache`, `qs_filter_from_constraints` | Whether a view permission has constraints, for data of deleted objects. | `access.py` |
+| `TokenPermissions` | Other permissions than "add" for API actions. | `api/views.py` |
 | `utilities.filtersets.register_filterset` | Policy filters on this plugin's own models. | `filtersets.py` |
 | `core.models.JobsMixin` | Sync jobs attached to a source. | `models/directory.py` |
 | `extras.events.EventContext`, `flush_events` | Fire Event Rules from the daily job. | `notices.py` |

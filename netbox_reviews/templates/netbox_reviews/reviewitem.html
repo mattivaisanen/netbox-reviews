@@ -133,10 +133,10 @@
         {% endif %}
       </div>
     {% endif %}
-    {% if object.snapshot %}
+    {% if show_data %}
       <div class="card">
         <h2 class="card-header">{% trans "Object data when decided" %}</h2>
-        <div class="card-body"><pre class="change-data">{{ object.snapshot|json }}</pre></div>
+        <div class="card-body"><pre class="change-data">{{ object.object_data|json }}</pre></div>
       </div>
     {% endif %}
   </div>

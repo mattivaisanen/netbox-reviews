@@ -21,7 +21,7 @@ from netbox.jobs import JobRunner, system_job
 from . import notices
 from .bundles import open_due_reviews
 from .choices import DecisionChoices, FollowUpChoices, RoundStatusChoices, ScopeChoices
-from .filters import covered_objects
+from .filters import covered_objects, policy_problem
 from .models import ReviewItem, ReviewPolicy, SentNotice
 from .recording import close_follow_up, mark_scope
 
@@ -39,7 +39,8 @@ def check_scope():
         items = ReviewItem.objects.filter(review__policy=policy, review__status=RoundStatusChoices.OPEN)
         covered = covered_objects(policy)
         model = policy.object_type.model_class()
-        if model is None or covered is None:
+        # A broken filter says nothing about what is in scope.
+        if model is None or covered is None or policy_problem(policy):
             continue
         object_ids = set(items.values_list('object_id', flat=True))
         existing = set(model.objects.filter(pk__in=object_ids).values_list('pk', flat=True))
@@ -94,7 +95,8 @@ def run_daily(today=None):
     flagged = check_scope()
     closed = close_done_follow_ups()
     sent = (
-        notices.review_notices(today) + notices.object_notices(today) + notices.follow_up_notices(today)
+        notices.policy_notices(today) + notices.review_notices(today)
+        + notices.object_notices(today) + notices.follow_up_notices(today)
     )
     return (
         f'Opened {len(opened)} reviews; flagged {flagged} objects out of scope; '

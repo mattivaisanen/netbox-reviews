@@ -356,7 +356,8 @@ class ReviewItem(ChangeLoggedModel):
     decided_at = models.DateTimeField(verbose_name=_('decided at'), null=True, blank=True)
     # How often the decision was changed before the review was completed.
     change_count = models.PositiveIntegerField(verbose_name=_('changes'), default=0)
-    snapshot = models.JSONField(
+    # Not named snapshot: that is a NetBox method on every change-logged model.
+    object_data = models.JSONField(
         verbose_name=_('object data'), null=True, blank=True,
         help_text=_("The object's data when it was decided."),
     )
@@ -382,6 +383,10 @@ class ReviewItem(ChangeLoggedModel):
 
     def get_absolute_url(self):
         return reverse('plugins:netbox_reviews:reviewitem', args=[self.pk])
+
+    def serialize_object(self, exclude=None):
+        # The object's data stays out of NetBox's change log, which has its own readers.
+        return super().serialize_object(exclude=[*(exclude or ()), 'object_data'])
 
     def get_decision_color(self):
         return DecisionChoices.colors.get(self.decision)

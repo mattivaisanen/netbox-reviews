@@ -23,10 +23,12 @@ from django.utils.translation import gettext as _
 from netbox.plugins.utils import get_plugin_config
 from utilities.serialization import serialize_object
 
+from .access import check_saved
 from .choices import (
     CheckResultChoices, DecisionChoices, EventActionChoices, FollowUpChoices, RoundStatusChoices, ScopeChoices,
 )
 from .models import Review, ReviewEvent, ReviewItem
+from .redact import without_secrets
 from .status import can_decide, is_self_review
 
 logger = logging.getLogger('netbox_reviews.recording')
@@ -40,11 +42,11 @@ JOURNAL_KIND = {
 }
 
 
-def _snapshot(obj):
+def _object_data(obj):
+    """The object's data as kept with a decision, secrets left out."""
     try:
-        if hasattr(obj, 'serialize_object'):
-            return obj.serialize_object()
-        return serialize_object(obj)
+        data = obj.serialize_object() if hasattr(obj, 'serialize_object') else serialize_object(obj)
+        return without_secrets(data)
     except Exception:
         logger.exception('Could not save the data of %r with its review', obj)
         return None
@@ -116,18 +118,21 @@ def decide(item, user, decision, comment='', checks=(), seen=None):
             ))
         changed = item.decision != DecisionChoices.PENDING
         previous = item.get_decision_display()
+        item.snapshot()
         item.decision = decision
         item.comment = (comment or '').strip()
         item.checks = _checks(review.checklist, checks)
         item.decided_by = user
         item.decided_by_name = _name(user)
         item.decided_at = timezone.now()
-        item.snapshot = _snapshot(obj) if obj is not None else item.snapshot
+        if obj is not None:
+            item.object_data = _object_data(obj)
         item.follow_up = FollowUpChoices.OPEN if decision in DecisionChoices.FOLLOW_UP else FollowUpChoices.NONE
         if changed:
             item.change_count += 1
         item.full_clean()
         item.save()
+        check_saved(user, 'change', item)
         detail = f'{item.object_repr}: {item.get_decision_display()}'
         if changed:
             detail = f'{item.object_repr}: {previous} → {item.get_decision_display()}'
@@ -149,6 +154,7 @@ def complete_review(review, user, comment=''):
     if pending:
         raise ValidationError(_('{count} objects still need a decision.').format(count=pending))
     with transaction.atomic():
+        review.snapshot()
         review.status = RoundStatusChoices.COMPLETED
         review.completed_at = timezone.now()
         review.completed_by = _name(user)
@@ -169,6 +175,7 @@ def cancel_review(review, user, reason):
         raise ValidationError(_('This review is already closed.'))
     if not (reason or '').strip():
         raise ValidationError({'reason': _('Say why the review is cancelled.')})
+    review.snapshot()
     review.status = RoundStatusChoices.CANCELLED
     review.closing_comment = reason.strip()
     review.completed_by = _name(user)
@@ -183,6 +190,7 @@ def close_follow_up(item, note, user=None, actor=None):
         raise ValidationError(_('This object has no open follow-up.'))
     if not (note or '').strip():
         raise ValidationError({'note': _('Say what was done.')})
+    item.snapshot()
     item.follow_up = FollowUpChoices.DONE
     item.follow_up_note = note.strip()[:500]
     item.follow_up_at = timezone.now()
@@ -197,6 +205,7 @@ def mark_scope(item, state):
     """Flag an object of an open review as no longer in scope, or deleted before its decision."""
     if item.scope_state == state:
         return
+    item.snapshot()
     item.scope_state = state
     item.scope_changed_at = timezone.now()
     item.save()
@@ -232,16 +241,20 @@ def record_review(policy, obj, user, decision, comment='', checks=()):
         )
         _event(review, EventActionChoices.OPENED, user, detail=_('Marked reviewed.'))
         # The reviewer was checked by the caller against the policy and the object.
+        item.snapshot()
+        review.snapshot()
         item.decision = decision
         item.comment = (comment or '').strip()
         item.checks = _checks(review.checklist, checks)
         item.decided_by = user if user and user.is_authenticated else None
         item.decided_by_name = _name(user)
         item.decided_at = timezone.now()
-        item.snapshot = _snapshot(obj)
+        item.object_data = _object_data(obj)
         item.follow_up = FollowUpChoices.OPEN if decision in DecisionChoices.FOLLOW_UP else FollowUpChoices.NONE
         item.full_clean()
         item.save()
+        if item.decided_by is not None:
+            check_saved(user, 'change', item)
         _event(review, EventActionChoices.DECIDED, user, item, f'{item.object_repr}: {item.get_decision_display()}')
         review.status = RoundStatusChoices.COMPLETED
         review.completed_at = item.decided_at

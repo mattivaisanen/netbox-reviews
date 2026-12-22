@@ -1,15 +1,9 @@
 """
-Copies AD Group Review's data into this plugin when its tables exist (see
-importer.py). Does nothing otherwise. The reverse does nothing either:
-AD Group Review's own tables are never changed.
+Does nothing. AD Group Review's data is copied by the import_group_review
+command, when the admin is ready to leave that plugin: the copy also moves
+tags and journal entries, which the old plugin would lose.
 """
 from django.db import migrations
-
-
-def forward(apps, schema_editor):
-    from netbox_reviews.importer import import_group_review
-
-    import_group_review(apps)
 
 
 class Migration(migrations.Migration):
@@ -20,6 +14,4 @@ class Migration(migrations.Migration):
         ('extras', '0144_customfield_status'),
     ]
 
-    operations = [
-        migrations.RunPython(forward, migrations.RunPython.noop),
-    ]
+    operations = []

@@ -1,7 +1,14 @@
 from django.core.exceptions import PermissionDenied
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.generic import RedirectView
 
 PAGE_SIZE = 50
+
+
+class MovedView(RedirectView):
+    """Sends an old address, with its query string, to the page's new one. That page checks permissions."""
+    query_string = True
+    http_method_names = ['get', 'head', 'options']
 
 
 def safe_return_url(request, default):

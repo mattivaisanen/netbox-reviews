@@ -21,10 +21,12 @@ from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from .access import check_saved
 from .choices import EventActionChoices, RoundStatusChoices
-from .filters import covered_objects
+from .filters import covered_objects, policy_problem
 from .models import Review, ReviewEvent, ReviewItem
 from .models.reviews import BUNDLE_ALL, BUNDLE_OBJECT
+from .redact import is_secret
 
 #: Fields shown to reviewers when a policy names no columns, if the model has them.
 DEFAULT_COLUMNS = ('status', 'role', 'site', 'cluster', 'tenant', 'platform', 'owner')
@@ -132,7 +134,7 @@ def _display(obj, name):
 
 def columns_for(policy, model):
     """The field names shown for each object: the policy's, or a default for the type."""
-    names = {field.name for field in model._meta.concrete_fields}
+    names = {field.name for field in model._meta.concrete_fields if not is_secret(field.name)}
     if policy.columns:
         return [name for name in policy.columns if name in names]
     return [name for name in DEFAULT_COLUMNS if name in names]
@@ -189,6 +191,8 @@ def open_review(policy, key, user=None, due_date=None, name=None, today=None):
     when the bundle is empty or already has an open review.
     """
     today = today or timezone.localdate()
+    if problem := policy_problem(policy):
+        raise ValidationError(problem)
     objects = objects_in_bundle(policy, key)
     if objects is None or not objects.exists():
         raise ValidationError(_('No objects to review in this bundle.'))
@@ -215,6 +219,8 @@ def open_review(policy, key, user=None, due_date=None, name=None, today=None):
                 reviewer_group=group,
                 owner=owner,
             )
+            if user is not None:
+                check_saved(user, 'add', review)
             _add_items(review, objects, content_type)
             ReviewEvent.objects.create(
                 review=review, actor_name=actor, action=EventActionChoices.OPENED,
@@ -236,7 +242,7 @@ def _add_items(review, objects, content_type):
 
 
 def new_objects(review):
-    """Objects now in the review's bundle that are not in the review (it is a fixed snapshot)."""
+    """Objects now in the review's bundle that are not in the review (its list is fixed when it opens)."""
     objects = objects_in_bundle(review.policy, review.bundle_key)
     if objects is None:
         return None

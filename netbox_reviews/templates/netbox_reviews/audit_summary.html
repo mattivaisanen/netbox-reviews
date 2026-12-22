@@ -98,7 +98,7 @@
     <tbody>
       {% for entry in policies %}
         <tr>
-          <td>{{ entry.policy|linkify }}</td>
+          <td>{{ entry.policy|linkify }}{% if entry.problem %}<div class="text-danger small">{{ entry.problem }}</div>{% endif %}</td>
           <td>{{ entry.policy.control_reference|placeholder }}</td>
           <td>{% blocktrans with days=entry.policy.interval_days %}{{ days }} days{% endblocktrans %}</td>
           <td>{{ entry.total }}</td>
