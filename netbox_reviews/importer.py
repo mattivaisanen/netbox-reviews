@@ -22,6 +22,7 @@ What becomes what:
   are moved to the new ones; object permissions on the old types are
   extended to the new types.
 """
+import json
 from dataclasses import dataclass, field
 
 from django.db import connection
@@ -64,7 +65,12 @@ def _rows(table, order='id'):
     with connection.cursor() as cursor:
         cursor.execute(f'SELECT * FROM {OLD}_{table} ORDER BY {order}')
         names = [column.name for column in cursor.description]
-        return [dict(zip(names, row)) for row in cursor.fetchall()]
+        rows = [dict(zip(names, row)) for row in cursor.fetchall()]
+    for row in rows:
+        # Plain SQL gives JSON columns as text. Stored as it is, NetBox could not validate the object.
+        if isinstance(row.get('custom_field_data'), str):
+            row['custom_field_data'] = json.loads(row['custom_field_data'])
+    return rows
 
 
 def _next_id(model):
