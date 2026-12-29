@@ -1,0 +1,82 @@
+{% load i18n %}
+{% comment %}
+The policy form's Objects field (forms.ObjectFilterWidget), drawn like the
+objects of a calendar event: rows of "include or exclude, field, values" with
+an Add button, then the Result, which is loaded again when something changes.
+The text field at the end holds what the rows cannot show.
+{% endcomment %}
+{% if not model %}
+  <input type="text" class="form-control" disabled placeholder="{% trans 'Select an object type first' %}">
+  <input type="hidden" name="{{ widget.name }}" value="{{ widget.value|default_if_none:'' }}">
+{% else %}
+<div class="reviews-filter" id="{{ widget.attrs.id }}">
+  <input type="hidden" name="filter_type" value="{{ object_type.pk }}">
+  <div class="card mb-2">
+    <div class="reviews-filter-rows">
+      {% for row in rows %}{% include 'netbox_reviews/widgets/object_filter_row.html' %}{% endfor %}
+    </div>
+    <div class="card-footer d-flex align-items-center gap-3">
+      <button type="button" class="btn btn-primary flex-shrink-0"
+              hx-get="{% url 'plugins:netbox_reviews:reviewpolicy_filter_row' %}?object_type={{ object_type.pk }}"
+              hx-target="previous .reviews-filter-rows" hx-swap="beforeend">
+        <i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add" %}
+      </button>
+      <span class="form-text m-0">{% trans "Objects must match all Include rows. In one row, any of the values is enough. Exclude rows leave objects out." %}</span>
+    </div>
+  </div>
+  <div hx-get="{% url 'plugins:netbox_reviews:reviewpolicy_filter_result' %}?object_type={{ object_type.pk }}"
+       hx-trigger="load, change from:closest .reviews-filter delay:300ms, reviewsFilterChange from:body delay:100ms"
+       hx-include="closest .reviews-filter" hx-target="this" hx-swap="innerHTML" hx-sync="this:replace">
+    <div class="card mb-0"><div class="card-body text-secondary">{% trans "Loading…" %}</div></div>
+  </div>
+  <details class="mt-2"{% if rest %} open{% endif %}>
+    <summary class="text-secondary">{% trans "Filter from an object list" %}</summary>
+    <input type="text" name="{{ widget.name }}" value="{{ rest }}" class="form-control mt-2"
+           aria-label="{% trans 'Filter from an object list' %}">
+    <div class="form-text">{% trans "Only for conditions that are not in the rows. Filter the object list in NetBox and copy the part of the address after the question mark. It applies together with the rows." %}</div>
+  </details>
+</div>
+<style>
+.reviews-filter { container-type: inline-size; }
+.reviews-filter-row {
+  display: grid; grid-template-columns: 8rem minmax(0, 1fr) 2.5rem;
+  grid-template-areas: "mode field remove" "value value value";
+  gap: .5rem; align-items: start; padding: .75rem;
+}
+.reviews-filter-row + .reviews-filter-row { border-top: 1px solid var(--tblr-border-color); }
+.reviews-filter-rows:empty + .card-footer { border-top: 0; }
+.reviews-filter-mode { grid-area: mode; }
+.reviews-filter-field { grid-area: field; }
+.reviews-filter-value { grid-area: value; }
+.reviews-filter-row > .btn { grid-area: remove; height: 2.5rem; padding: 0; }
+@container (min-width: 700px) {
+  .reviews-filter-row {
+    grid-template-columns: 8rem 13rem minmax(0, 1fr) 2.5rem;
+    grid-template-areas: "mode field value remove";
+  }
+}
+</style>
+<script>
+  // Remove a row on its bin, and load the Result again after rows change. Set up once per page.
+  if (!window.reviewsFilter) {
+    window.reviewsFilter = true;
+    const refresh = function () { document.body.dispatchEvent(new CustomEvent('reviewsFilterChange')); };
+    document.addEventListener('click', function (event) {
+      const button = event.target.closest('[data-reviews-filter="remove"]');
+      if (!button) { return; }
+      button.closest('.reviews-filter-row').remove();
+      refresh();
+    });
+    document.addEventListener('htmx:afterSettle', function (event) {
+      if (event.target.closest && event.target.closest('.reviews-filter-rows')) { refresh(); }
+    });
+    // Enter in a row's text field must not save the policy.
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && event.target.matches('.reviews-filter-value input[type="text"]')) {
+        event.preventDefault();
+        event.target.blur();
+      }
+    });
+  }
+</script>
+{% endif %}

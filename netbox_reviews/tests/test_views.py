@@ -6,6 +6,8 @@ from dcim.models import Site
 from users.models import User
 
 from .. import reports
+from ..conditions import split
+from ..filters import covered_objects
 from ..models import ReviewItem
 from .utils import make_policy, make_site, make_user
 
@@ -116,6 +118,50 @@ class PageTests(TestCase):
         self.assertEqual(self.client.post(url, data).status_code, 302)
         self.policy.refresh_from_db()
         self.assertEqual(self.policy.checklist, [])
+
+    def test_policy_objects_as_rows(self):
+        """The Objects rows and the filter text say the same, and saving never drops or rewrites a filter."""
+        north, south = make_site('North', status='active'), make_site('South', status='planned')
+        policy = make_policy(name='Rows', filter='status=active&q=nor')
+        url = reverse('plugins:netbox_reviews:reviewpolicy_edit', args=[policy.pk])
+        data = {
+            'name': policy.name, 'object_type': self.site_type.pk, 'bundle_by': 'object', 'interval_days': 90,
+            'review_days': 30, 'due_soon_days': 14, 'follow_up_days': 30, 'reminder_days': '14, 7',
+            'first_review_due': policy.first_review_due.isoformat(), 'enabled': 'on', 'filter_type': self.site_type.pk,
+        }
+        widget = self.client.get(url).context['form']['filter']
+        self.assertInHTML('<option value="active" selected>Active</option>', str(widget))
+        self.assertIn('name="filter" value="q=nor"', str(widget))
+        # The same rows in another order: the saved text stays as it was typed.
+        rows = {'filter_mode': 'include', 'filter_field': 'status', 'filter__include__status': 'active'}
+        self.assertEqual(self.client.post(url, {**data, **rows, 'filter': 'q=nor'}).status_code, 302)
+        policy.refresh_from_db()
+        self.assertEqual(policy.filter, 'status=active&q=nor')
+
+        rows = {
+            'filter_mode': ['include', 'exclude'], 'filter_field': ['id', 'status'],
+            'filter__include__id': [north.pk, south.pk], 'filter__exclude__status': 'planned', 'filter': '',
+        }
+        result = self.client.get(
+            reverse('plugins:netbox_reviews:reviewpolicy_filter_result'), {**data, **rows},
+        )
+        self.assertEqual([site.pk for site in result.context['objects']], [north.pk])
+        self.assertEqual(self.client.post(url, {**data, **rows}).status_code, 302)
+        policy.refresh_from_db()
+        self.assertEqual([site.pk for site in covered_objects(policy)], [north.pk])
+
+        # A row without a value would cover more than was meant, so it is not saved.
+        del rows['filter__exclude__status']
+        response = self.client.post(url, {**data, **rows})
+        self.assertIn('filter', response.context['form'].errors)
+        # Values a user may not view stay in the filter as text.
+        rest = split(Site, f'id={north.pk}', make_user('limited', models=(), actions=()))[1]
+        self.assertEqual(rest, f'id={north.pk}')
+        # The parts of the form are only for users who may edit policies.
+        self.client.force_login(make_user('viewer', actions=('view',)))
+        for name in ('filter_row', 'filter_result'):
+            part = reverse(f'plugins:netbox_reviews:reviewpolicy_{name}')
+            self.assertEqual(self.client.get(part, {'object_type': self.site_type.pk}).status_code, 403)
 
     def test_record_review_with_checklist(self):
         self.policy.checklist = ['Address correct']

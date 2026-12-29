@@ -1,0 +1,20 @@
+{% load i18n %}
+{# A policy's filter in words, one line per condition (views/policies.py: filter_lines). #}
+<ul class="list-unstyled mb-0">
+  {% for row in filter_rows %}
+    <li class="d-flex align-items-baseline gap-2 py-1">
+      {% if row.mode == 'exclude' %}
+        <span class="badge text-bg-red flex-shrink-0" style="min-width: 4.5rem">{% trans "Exclude" %}</span>
+      {% else %}
+        <span class="badge text-bg-green flex-shrink-0" style="min-width: 4.5rem">{% trans "Include" %}</span>
+      {% endif %}
+      <span class="text-break">{{ row.condition.label }}: {% for name in row.names %}<strong>{{ name }}</strong>{% if not forloop.last %} {% trans "or" %} {% endif %}{% endfor %}</span>
+    </li>
+  {% endfor %}
+  {% if filter_rest %}
+    <li class="d-flex align-items-baseline gap-2 py-1">
+      <span class="badge text-bg-secondary flex-shrink-0" style="min-width: 4.5rem">{% trans "Filter" %}</span>
+      <code class="text-break">{{ filter_rest }}</code>
+    </li>
+  {% endif %}
+</ul>

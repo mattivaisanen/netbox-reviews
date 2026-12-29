@@ -53,6 +53,7 @@ How the plugin is put together, and why.
 | `notices.py` | Notifications and Event Rule events, each sent once. |
 | `jobs.py` | The daily system job: open due reviews, scope checks, follow-ups, notices. |
 | `filters.py` | A policy's filter: the model's own FilterSet on the stored query string. |
+| `conditions.py` | The same filter as rows for the policy form, and back to text. |
 | `reports.py` | Report rows, checksum, CSV/Excel, audit pack. |
 | `sources/` | Connector interface (`__init__.py`), AD connector (`ad.py`), settings (`config.py`), sync into the directory tables (`sync.py`), sync jobs. |
 | `settings.py` | Reads and checks `PLUGINS_CONFIG`. |
@@ -101,6 +102,18 @@ an error and changes nothing:
   not be read. If accounts still name the group in `memberOf`, it is an
   error. If those are hidden too, the two cannot be told apart.
 
+## Filters as rows
+
+A policy stores its filter as text only. The policy form splits it into
+rows (`conditions.split`) and joins them again (`conditions.join`):
+
+- the fields come from the filter form of the object type's list page, so
+  plugins and custom fields need no extra code;
+- a part that no row can say exactly, or that names an object the user may
+  not view, stays text and is saved unchanged;
+- `role=router` is shown as the row *Role*, which saves IDs. If the rows still
+  say the same as the saved filter, the saved text is kept.
+
 ## Review status in the database
 
 `status.annotate(policy)` adds to the covered objects' queryset:
@@ -142,6 +155,7 @@ no longer exists.
 | Internal | Why | Where |
 |---|---|---|
 | `netbox.registry['filtersets']` | Find a model's FilterSet for policy filters. | `filters.py` |
+| `netbox.registry['views']` | Find the filter form of a model's list page for the policy form. Without it, only the name and specific objects are offered. | `conditions.py` |
 | `ObjectType.objects.with_feature('bookmarks')` | Which object types are offered (real NetBox objects). | `filters.py` |
 | `utilities.serialization.serialize_object` / `serialize_object()` | The object's data saved with each decision. | `recording.py` |
 | `user._object_perm_cache`, `qs_filter_from_constraints` | Whether a view permission has constraints, for data of deleted objects. | `access.py` |

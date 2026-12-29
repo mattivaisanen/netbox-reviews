@@ -1,0 +1,42 @@
+{% load i18n %}
+{% comment %}
+One row of the policy form's Objects field (forms.filter_row): include or
+exclude, a field, its values and a bin. Changing the mode or the field draws
+only this row again (FilterRowView).
+{% endcomment %}
+{% url 'plugins:netbox_reviews:reviewpolicy_filter_row' as row_url %}
+<div class="reviews-filter-row">
+  <div class="reviews-filter-mode">
+    <select name="filter_mode" class="form-select" aria-label="{% trans 'Include or exclude' %}"
+            hx-get="{{ row_url }}?object_type={{ row.object_type.pk }}" hx-trigger="change"
+            hx-include="closest .reviews-filter-row" hx-target="closest .reviews-filter-row" hx-swap="outerHTML">
+      <option value="include"{% if row.mode == 'include' %} selected{% endif %}>{% trans "Include" %}</option>
+      <option value="exclude"{% if row.mode == 'exclude' %} selected{% endif %}>{% trans "Exclude" %}</option>
+    </select>
+  </div>
+  <div class="reviews-filter-field">
+    <select name="filter_field" class="form-select" aria-label="{% trans 'Field' %}"
+            hx-get="{{ row_url }}?object_type={{ row.object_type.pk }}" hx-trigger="change"
+            hx-include="closest .reviews-filter-row" hx-target="closest .reviews-filter-row" hx-swap="outerHTML">
+      <option value="">{% trans "Select a field…" %}</option>
+      {% for heading, entries in row.menu %}
+        <optgroup label="{{ heading }}">
+          {% for entry in entries %}
+            <option value="{{ entry.name }}"{% if entry.name == row.condition.name %} selected{% endif %}>{{ entry.label }}</option>
+          {% endfor %}
+        </optgroup>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="reviews-filter-value">
+    {% if row.value_field %}
+      {{ row.value_field }}
+    {% else %}
+      <input type="text" class="form-control" disabled placeholder="{% trans 'Select a field first' %}">
+    {% endif %}
+  </div>
+  <button type="button" class="btn btn-outline-danger btn-icon" data-reviews-filter="remove"
+          title="{% trans 'Remove row' %}" aria-label="{% trans 'Remove row' %}">
+    <i class="mdi mdi-trash-can-outline" aria-hidden="true"></i>
+  </button>
+</div>
