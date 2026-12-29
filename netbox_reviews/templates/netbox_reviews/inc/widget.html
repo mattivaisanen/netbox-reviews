@@ -7,15 +7,11 @@
   <div class="list-group list-group-flush">
     {% for review in reviews %}
       <a href="{{ review.url }}" class="list-group-item list-group-item-action px-1 py-2">
-        {# The review on the left, its status and date on the right, or below it when the widget is narrow. #}
-        <div class="d-flex flex-wrap w-100 justify-content-between align-items-center column-gap-2">
-          <span class="text-break">
-            {{ review.name }}{% if review.detail %} <span class="text-muted">{{ review.detail }}</span>{% endif %}
-          </span>
-          <span>
-            <span class="badge text-bg-{{ review.color }} me-1">{{ review.status }}</span>
-            <span class="text-muted">{{ review.date_label }} {{ review.date|isodate }}</span>
-          </span>
+        {# Always two lines, so that every row looks the same whatever the length of its name. #}
+        <div class="text-break">{{ review.name }}</div>
+        <div>
+          <span class="badge text-bg-{{ review.color }} me-1">{{ review.status }}</span>
+          <span class="text-muted">{{ review.date_label }} {{ review.date|isodate }}</span>
         </div>
       </a>
     {% empty %}

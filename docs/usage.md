@@ -113,7 +113,7 @@ it. Until then:
 The **Upcoming Reviews** dashboard widget lists open reviews by due date,
 then reviews with open follow-ups, then the reviews that open in the next
 days. A policy that reviews each
-object separately has one row with the number of objects due. In the
+object separately has one row with the first due date. In the
 widget's settings, select the days ahead, the maximum number of reviews,
 the policies, and whether to show only your own reviews.
 

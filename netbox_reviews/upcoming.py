@@ -3,7 +3,7 @@ The reviews to expect: what the dashboard widget lists.
 
 - Open reviews, by due date. They are always listed, overdue ones first.
 - Policies that review each object separately have no review to open, so each
-  is one row, with the number of objects due in the period.
+  is one row, dated by the first object due in the period.
 - Reviews that wait for follow-ups, longest waiting first.
 - Planned reviews: those the schedule (bundles.open_due_reviews) opens in the
   period, by opening date.
@@ -13,11 +13,10 @@ Users only see reviews, policies and objects they may view.
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from django.db.models import Count, Max, Min
+from django.db.models import Max, Min
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
-from django.utils.translation import ngettext
 
 from .bundles import bundle_keys, bundle_object, bundle_reviewers, next_due, review_name, reviews_each_group
 from .choices import RoundStatusChoices
@@ -39,8 +38,6 @@ class UpcomingReview:
     status: str
     color: str
     section: int = OPEN
-    #: For example "3 objects", for a policy without grouped reviews.
-    detail: str = ''
 
     @property
     def date_label(self):
@@ -84,15 +81,12 @@ def _objects_due(user, policy, mine, today, until):
     rows = policy_objects(policy, user, mine=mine)
     if rows is None:
         return None
-    due = rows.order_by().filter(review_due__lte=until).aggregate(
-        count=Count('pk', distinct=True), first=Min('review_due'),
-    )
-    if not due['count']:
+    first = rows.order_by().filter(review_due__lte=until).aggregate(first=Min('review_due'))['first']
+    if first is None:
         return None
     url = reverse('plugins:netbox_reviews:status_report') + f'?policy_id={policy.pk}'
     return UpcomingReview(
-        policy.name, f'{url}&mine=on' if mine else url, due['first'], *_due_status(due['first'], policy, today),
-        detail=ngettext('{count} object', '{count} objects', due['count']).format(count=due['count']),
+        policy.name, f'{url}&mine=on' if mine else url, first, *_due_status(first, policy, today),
     )
 
 

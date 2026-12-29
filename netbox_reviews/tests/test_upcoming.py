@@ -35,12 +35,12 @@ class UpcomingReviewsTests(TestCase):
 
         rows = upcoming_reviews(self.admin, days=30)
         self.assertEqual(
-            [(row.name.split(':')[0], row.status, row.date - self.today, row.detail) for row in rows],
+            [(row.name.split(':')[0], row.status, row.date - self.today) for row in rows],
             [
-                ('Open', 'Due soon', timedelta(days=5), ''),
-                ('Single', 'Due soon', timedelta(days=10), '2 objects'),
-                ('Waiting', 'Follow-ups open', timedelta(0), ''),
-                ('Next', 'Planned', timedelta(days=20), ''),
+                ('Open', 'Due soon', timedelta(days=5)),
+                ('Single', 'Due soon', timedelta(days=10)),
+                ('Waiting', 'Follow-ups open', timedelta(0)),
+                ('Next', 'Planned', timedelta(days=20)),
             ],
         )
 
