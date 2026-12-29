@@ -15,7 +15,7 @@ from ..choices import DecisionChoices, EventActionChoices, FollowUpChoices, Revi
 from ..jobs import check_scope, close_done_follow_ups
 from ..models import Review
 from ..notices import review_notices
-from ..recording import complete_review, decide
+from ..recording import cancel_review, complete_review, decide, reopen_review
 from ..status import annotate, can_decide
 from .utils import make_policy, make_site, make_user
 
@@ -116,6 +116,25 @@ class DecideTests(TestCase):
         self.assertEqual(annotate(self.policy).get(pk=self.site.pk).review_status, ReviewStatusChoices.OK)
         with self.assertRaises(ValidationError):
             decide(self.item(self.site), self.user, DecisionChoices.APPROVE, checks=['pass'])
+
+    def test_reopen_a_canceled_review(self):
+        decide(self.item(self.site), self.user, DecisionChoices.APPROVE, checks=['pass'])
+        with self.assertRaises(ValidationError):
+            reopen_review(self.review, self.user, 'Not canceled')
+        cancel_review(self.review, self.user, 'Wrong policy')
+
+        # Not while the next review of the same objects is open.
+        newer = open_review(self.policy, '')
+        with self.assertRaises(ValidationError):
+            reopen_review(self.review, self.user, 'Needed after all')
+        newer.delete()
+
+        review = reopen_review(self.review, self.user, 'Needed after all')
+        self.assertTrue(review.is_open)
+        self.assertEqual((review.closing_comment, review.completed_by), ('', ''))
+        self.assertEqual(review.due_date, self.review.due_date)
+        self.assertEqual(review.counts()['approve'], 1)
+        self.assertEqual(review.events.last().detail, 'Needed after all')
 
     def test_two_reviewers_at_once(self):
         item = self.item(self.site)

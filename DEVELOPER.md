@@ -45,7 +45,7 @@ How the plugin is put together, and why.
 |---|---|
 | `models/` | The models above, plus `SentNotice`. |
 | `bundles.py` | Grouping covered objects into bundles, opening reviews, the schedule. |
-| `recording.py` | Every change to a review: decide, complete, cancel, follow-ups, one-object reviews. Writes events and journal entries. |
+| `recording.py` | Every change to a review: decide, complete, cancel, reopen, follow-ups, one-object reviews. Writes events and journal entries. |
 | `status.py` | Due dates and status per object in one query; who may decide. |
 | `notices.py` | Notifications and Event Rule events, each sent once. |
 | `jobs.py` | The daily system job: open due reviews, scope checks, follow-ups, notices. |
@@ -120,7 +120,7 @@ reviewer, a member of its reviewer group or owner (copied from the bundle
 or policy when the review opens), or the owner of the object itself. A
 review naming nobody is open to anyone with the permission.
 
-Editing and canceling (`status.can_manage`) need `change_review`, plus
+Editing, canceling and reopening (`status.can_manage`) need `change_review`, plus
 either the right to decide in the review or `change` on its policy.
 
 ## Why there are no findings or exceptions

@@ -141,7 +141,7 @@ class MarkReviewedSerializer(serializers.Serializer):
 
 
 class CloseSerializer(serializers.Serializer):
-    """Input of complete/ (comment) and cancel/ (reason)."""
+    """Input of complete/ (comment), cancel/ and reopen/ (reason)."""
     comment = serializers.CharField(required=False, allow_blank=True, default='')
     reason = serializers.CharField(required=False, allow_blank=True, default='')
 

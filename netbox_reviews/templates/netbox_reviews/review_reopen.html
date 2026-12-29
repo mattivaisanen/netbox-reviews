@@ -1,0 +1,5 @@
+{% extends 'netbox_reviews/form_page.html' %}
+{% load i18n %}
+{% block title %}{% blocktrans with name=object %}Reopen {{ name }}{% endblocktrans %}{% endblock %}
+{% block intro %}<p>{% trans "The review continues with the decisions made so far. The reviewers and the due date do not change." %}</p>{% endblock %}
+{% block submit %}{% trans "Reopen Review" %}{% endblock %}

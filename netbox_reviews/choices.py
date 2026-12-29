@@ -101,6 +101,7 @@ class EventActionChoices(ChoiceSet):
     SCOPE = 'scope'
     COMPLETED = 'completed'
     CANCELLED = 'cancelled'
+    REOPENED = 'reopened'
     FOLLOW_UP_CLOSED = 'follow_up_closed'
     REVIEWERS = 'reviewers'
     IMPORTED = 'imported'
@@ -113,6 +114,7 @@ class EventActionChoices(ChoiceSet):
         (SCOPE, _('Scope changed')),
         (COMPLETED, _('Completed')),
         (CANCELLED, _('Canceled')),
+        (REOPENED, _('Reopened')),
         (FOLLOW_UP_CLOSED, _('Follow-up closed')),
         (REVIEWERS, _('Reviewers changed')),
         (IMPORTED, _('Imported')),
