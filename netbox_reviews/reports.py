@@ -259,7 +259,7 @@ def review_outcome(review):
     """(label, count): what came of it."""
     counts = review.counts()
     rows = [(label, counts[value]) for value, label in DecisionChoices if value != DecisionChoices.PENDING]
-    rows.append((_('Deleted before the decision'), counts['deleted']))
+    rows.append((_('Deleted or removed before the decision'), counts['deleted']))
     rows.append((_('Pending'), counts['pending']))
     rows.append((_('Follow-ups open'), counts['follow_up_open']))
     return rows

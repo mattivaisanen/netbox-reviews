@@ -34,6 +34,7 @@ with custom fields, plus **Name contains** and the objects themselves under
 - *Exclude* rows leave objects out.
 - Values that contain others, such as regions and roles, include what is
   under them.
+- Former group members are left out, unless a row names the field **Current**.
 
 **Result** shows how many objects the rows select now, and the first 30. New
 objects that match later are included automatically.
@@ -99,7 +100,8 @@ was opened by mistake. **Reopen Review** continues a canceled review with
 the decisions made so far and the same due date. Both ask for a reason. A
 review cannot be reopened while a newer review of the same objects is open.
 
-An object deleted during the review is reported as *Deleted before the decision*.
+An object deleted during the review is reported as *Deleted before the decision*
+and needs no decision.
 
 ## Follow-ups
 
@@ -131,6 +133,9 @@ it. Until then:
 4. Each group gets its own review. For each member the reviewer sees the
    account type, whether it is enabled, its age, last logon and how long
    it has been a member.
+5. A member that a sync finds removed stays in the group's open review,
+   marked *Removed before the decision*, and needs no decision. Later
+   reviews do not include the member.
 
 ## Reports
 

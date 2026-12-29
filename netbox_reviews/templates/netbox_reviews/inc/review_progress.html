@@ -16,7 +16,7 @@
     <tr><th scope="row"><span class="badge text-bg-blue">{% trans "Corrected" %}</span></th><td>{{ counts.corrected }}</td></tr>
     <tr><th scope="row"><span class="badge text-bg-orange">{% trans "Issue found" %}</span></th><td>{{ counts.issue }}</td></tr>
     <tr><th scope="row"><span class="badge text-bg-red">{% trans "Remove" %}</span></th><td>{{ counts.remove }}</td></tr>
-    {% if counts.deleted %}<tr><th scope="row">{% trans "Deleted before the decision" %}</th><td>{{ counts.deleted }}</td></tr>{% endif %}
+    {% if counts.deleted %}<tr><th scope="row">{% trans "Deleted or removed before the decision" %}</th><td>{{ counts.deleted }}</td></tr>{% endif %}
     <tr><th scope="row">{% trans "Follow-ups open" %}</th><td><a href="{% url 'plugins:netbox_reviews:review_objects' pk=object.pk %}?show=follow_up">{{ counts.follow_up_open }}</a></td></tr>
   </table>
 </div>
