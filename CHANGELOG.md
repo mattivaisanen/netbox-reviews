@@ -112,8 +112,9 @@ Fixed:
 - Former group members were included in reviews when the policy had no
   `current=true` filter. They are now covered only if the filter names
   `current`.
-- A member removed while a review is open is marked *No longer in scope* by
-  the sync, not up to a day later.
+- A member removed while a review is open needs no decision anymore. The sync
+  marks the member as *Removed before the decision*. REST API: `scope_state`
+  has the new value `removed`.
 - The sync log shows how many member lists were read and names the groups
   whose members were not read, with the reason.
 - A failing notice stopped the ones after it and was never sent.

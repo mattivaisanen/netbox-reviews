@@ -317,9 +317,9 @@ class Review(NotificationsMixin, ChangeLoggedModel):
         for row in self.items.values('decision').annotate(n=models.Count('pk')):
             result[row['decision']] = row['n']
         result['total'] = sum(result.values())
-        # Objects deleted before a decision need none.
+        # Objects deleted or removed before a decision need none.
         result['deleted'] = self.items.filter(
-            decision=DecisionChoices.PENDING, scope_state=ScopeChoices.DELETED,
+            decision=DecisionChoices.PENDING, scope_state__in=ScopeChoices.GONE,
         ).count()
         result['pending'] -= result['deleted']
         result['done'] = result['total'] - result['pending']
@@ -329,7 +329,7 @@ class Review(NotificationsMixin, ChangeLoggedModel):
 
     def pending_items(self):
         """Objects still waiting for a decision, in review order."""
-        return self.items.filter(decision=DecisionChoices.PENDING).exclude(scope_state=ScopeChoices.DELETED)
+        return self.items.filter(decision=DecisionChoices.PENDING).exclude(scope_state__in=ScopeChoices.GONE)
 
     def get_checks(self):
         return list(self.checklist or ())
@@ -412,6 +412,11 @@ class ReviewItem(ChangeLoggedModel):
     def get_decision_color(self):
         return DecisionChoices.colors.get(self.decision)
 
+    @property
+    def is_gone(self):
+        """Deleted or removed before the decision, so none is needed."""
+        return self.scope_state in ScopeChoices.GONE
+
     def get_scope_state_color(self):
         return ScopeChoices.colors.get(self.scope_state)
 
@@ -420,7 +425,7 @@ class ReviewItem(ChangeLoggedModel):
 
     @property
     def is_pending(self):
-        return self.decision == DecisionChoices.PENDING and self.scope_state != ScopeChoices.DELETED
+        return self.decision == DecisionChoices.PENDING and not self.is_gone
 
     @property
     def version(self):

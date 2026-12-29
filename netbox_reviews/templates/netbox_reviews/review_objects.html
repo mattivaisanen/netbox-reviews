@@ -39,7 +39,7 @@
           {% for item in page.object_list %}
             <tr>
               {% if can_bulk_decide %}
-                <td>{% if item.scope_state != 'deleted' %}<input type="checkbox" class="form-check-input" name="pk" value="{{ item.pk }}" aria-label="{{ item.object_repr }}">{% endif %}</td>
+                <td>{% if not item.is_gone %}<input type="checkbox" class="form-check-input" name="pk" value="{{ item.pk }}" aria-label="{{ item.object_repr }}">{% endif %}</td>
               {% endif %}
               <td>
                 <a href="{{ item.get_absolute_url }}">{{ item.object_repr }}</a>
@@ -51,7 +51,7 @@
               <td class="small">{{ item.comment|placeholder|truncatechars:120 }}</td>
               <td class="small">{% if item.decided_at %}{{ item.decided_by_name }}<div class="text-secondary">{{ item.decided_at|isodatetime }}</div>{% endif %}</td>
               <td class="text-end">
-                {% if can_decide and item.scope_state != 'deleted' %}
+                {% if can_decide and not item.is_gone %}
                   <a href="{{ item.get_absolute_url }}" class="btn btn-sm {% if item.is_pending %}btn-primary{% else %}btn-outline-secondary{% endif %}">{% if item.is_pending %}{% trans "Decide" %}{% else %}{% trans "Change" %}{% endif %}</a>
                 {% endif %}
               </td>

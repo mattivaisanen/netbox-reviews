@@ -47,7 +47,7 @@ class SyncResult:
     members_removed: int = 0
     groups_total: int = 0
     member_lists_read: int = 0
-    # Removed members marked as no longer in scope in open reviews.
+    # Members of open reviews marked as removed or no longer in scope.
     out_of_scope: int = 0
     follow_ups_closed: int = 0
     # Why the members of a group were not read, one text per group. Not an error.

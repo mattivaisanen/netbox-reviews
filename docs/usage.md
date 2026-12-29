@@ -75,7 +75,8 @@ was opened by mistake. **Reopen Review** continues a canceled review with
 the decisions made so far and the same due date. Both ask for a reason. A
 review cannot be reopened while a newer review of the same objects is open.
 
-An object deleted during the review is reported as *Deleted before the decision*.
+An object deleted during the review is reported as *Deleted before the decision*
+and needs no decision.
 
 ## Follow-ups
 
@@ -108,7 +109,8 @@ it. Until then:
    account type, whether it is enabled, its age, last logon and how long
    it has been a member.
 5. A member that a sync finds removed stays in the group's open review,
-   marked *No longer in scope*, and is not part of later reviews.
+   marked *Removed before the decision*, and needs no decision. Later
+   reviews do not include the member.
 
 ## Reports
 

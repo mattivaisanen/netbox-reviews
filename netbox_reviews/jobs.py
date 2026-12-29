@@ -42,10 +42,16 @@ def _about(items, objects):
     )
 
 
+def _removed(obj):
+    """Why the object is gone, if its model can say so (a membership a sync found removed), or ''."""
+    return obj.review_removed() or '' if hasattr(obj, 'review_removed') else ''
+
+
 def check_scope(objects=None):
     """
     Flag objects of open reviews that were deleted or left the policy's
-    filter. They stay in the review; deleted ones need no decision.
+    filter. They stay in the review; those deleted, or removed
+    from their source, before the decision need none.
     `objects` (a queryset) limits this to those objects. Returns how many.
     """
     flagged = 0
@@ -62,11 +68,14 @@ def check_scope(objects=None):
         object_ids = set(items.values_list('object_id', flat=True))
         existing = set(model.objects.filter(pk__in=object_ids).values_list('pk', flat=True))
         in_scope = set(covered.filter(pk__in=object_ids).values_list('pk', flat=True))
-        for item in items.exclude(scope_state=ScopeChoices.DELETED).select_related('review'):
+        for item in items.exclude(scope_state__in=ScopeChoices.GONE).select_related('review'):
             if item.object_id not in existing:
                 state = ScopeChoices.DELETED if item.decision == DecisionChoices.PENDING else ScopeChoices.OUT_OF_SCOPE
             elif item.object_id not in in_scope:
                 state = ScopeChoices.OUT_OF_SCOPE
+                # The source says it is gone, so there is nothing left to decide.
+                if item.decision == DecisionChoices.PENDING and _removed(item.object):
+                    state = ScopeChoices.REMOVED
             else:
                 continue
             if item.scope_state != state:
@@ -83,10 +92,7 @@ def _follow_up_done(item):
     status = getattr(obj, 'status', None)
     if status and status in (item.review.policy.retired_statuses or ()):
         return _('The status changed to {status}.').format(status=status)
-    # A model can say itself that it is gone (e.g. a membership a sync found removed).
-    if hasattr(obj, 'review_removed'):
-        return obj.review_removed() or ''
-    return ''
+    return _removed(obj)
 
 
 def close_done_follow_ups(objects=None):

@@ -117,7 +117,12 @@ class SyncTests(TestCase):
         FakeConnector.members = [account('alice', 1)]
         self.assertEqual(sync_source(self.source).out_of_scope, 1)
         bob.refresh_from_db()
-        self.assertEqual(bob.scope_state, ScopeChoices.OUT_OF_SCOPE)
+        self.assertEqual(bob.scope_state, ScopeChoices.REMOVED)
+        # Nothing is left to decide about bob: the review can be submitted without it.
+        user = make_user()
+        decide(review.items.exclude(pk=bob.pk).get(), user, DecisionChoices.APPROVE)
+        self.assertEqual(review.counts()['pending'], 0)
+        self.assertEqual(complete_review(review, user).status, 'completed')
         self.assertEqual([str(obj) for obj in annotate(self.policy)], ['alice in Admins'])
         # A filter can still ask for them.
         self.policy.filter = 'current=false'
