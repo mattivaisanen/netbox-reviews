@@ -39,8 +39,11 @@ be entered again.
 4. Move the connection settings from
    `PLUGINS_CONFIG['netbox_group_review']` to
    `PLUGINS_CONFIG['netbox_reviews']['sources']['Active Directory']`. The
-   keys are the same. Until then the old settings are read, and the
-   source page shows a warning.
+   settings inside are the same, and the last key must be the exact name of
+   the source. Restart NetBox and its worker. Until the settings are moved,
+   the old ones are read and the source page shows a warning. That works
+   only while the source is named *Active Directory*. Check that the
+   warning is gone before you go on.
 
 5. Remove the old plugin:
 

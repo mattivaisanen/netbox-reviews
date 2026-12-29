@@ -19,14 +19,17 @@ default is used instead. Everything else is set per policy in NetBox.
 ## Sources
 
 A source is added on the Sources page; its connection settings stay in
-`configuration.py`, keyed by the source's name, so passwords are never
-stored in the database or shown in NetBox.
+`configuration.py`, so passwords are never stored in the database or shown
+in NetBox.
+
+The key under `sources` must be the exact name of the source on the Sources
+page, including capitals. Here the source is named *Active Directory*:
 
 ```python
 PLUGINS_CONFIG = {
     'netbox_reviews': {
         'sources': {
-            'Corporate directory': {
+            'Active Directory': {  # the name of the source in NetBox
                 'server_uri': ['ldaps://dc1.corp.invalid', 'ldaps://dc2.corp.invalid'],
                 'bind_dn': 'CN=svc-netbox,OU=Service,DC=corp,DC=invalid',
                 'bind_password': '...',
@@ -36,6 +39,9 @@ PLUGINS_CONFIG = {
     },
 }
 ```
+
+Define `PLUGINS_CONFIG` only once: a second definition replaces the first.
+Restart both NetBox and its worker, then use **Sync Now** on the source.
 
 Each source reads one domain; add a source per domain.
 
@@ -58,7 +64,7 @@ can read what the plugin needs.
 | `search_limit` | `50` | Most groups shown for one search on Add Groups. |
 
 The source's page lists missing or unsafe settings, such as an unencrypted
-connection.
+connection. If it finds no settings at all, it shows the key it looked for.
 
 ## Event Rules
 

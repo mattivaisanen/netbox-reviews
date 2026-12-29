@@ -16,7 +16,7 @@ read for the AD source copied from it.
 """
 from django.conf import settings as django_settings
 
-from ..settings import get_setting
+from ..settings import get_setting, is_valid
 
 #: The AD source made when AD Group Review's data is copied over.
 LEGACY_SOURCE_NAME = 'Active Directory'
@@ -49,7 +49,9 @@ DEFAULTS = {'ad': AD_DEFAULTS}
 
 
 def _legacy():
-    return django_settings.PLUGINS_CONFIG.get('netbox_group_review') or {}
+    """AD Group Review's settings, or {} without a server: while installed, it fills in blank defaults."""
+    legacy = django_settings.PLUGINS_CONFIG.get('netbox_group_review') or {}
+    return legacy if legacy.get('server_uri') else {}
 
 
 def source_settings(source):
@@ -63,6 +65,25 @@ def source_settings(source):
     return dict(defaults), False
 
 
-def configured_names():
-    """Names under PLUGINS_CONFIG['netbox_reviews']['sources']."""
-    return sorted(get_setting('sources'))
+def missing_settings(source):
+    """Why no connection settings were found for the source and where to add them. '' if some were found."""
+    # Imported here: models/directory.py is loaded after this package.
+    from ..models import Source
+
+    if not is_valid('sources'):
+        return ("PLUGINS_CONFIG['netbox_reviews']['sources'] is ignored, because it is not a dictionary with one "
+                'dictionary of settings per source. See docs/configuration.md.')
+    configured = get_setting('sources')
+    if source.name in configured or source_settings(source)[1]:
+        return ''
+    text = (f"There are no connection settings for this source. Add them to configuration.py under "
+            f"PLUGINS_CONFIG['netbox_reviews']['sources'][{source.name!r}], then restart NetBox and its worker.")
+    # Most often a key that differs from the source's name. Keys of other
+    # sources are left out: the user may not be allowed to see those sources.
+    names = set(Source.objects.values_list('name', flat=True))
+    if unused := sorted(str(name) for name in configured if name not in names):
+        text += f" Settings that match no source: {', '.join(unused)}. The key must be the exact name of the source."
+    elif source.kind == 'ad' and _legacy():
+        text += (" The settings under PLUGINS_CONFIG['netbox_group_review'] are only used for a source named "
+                 f'{LEGACY_SOURCE_NAME}.')
+    return text
