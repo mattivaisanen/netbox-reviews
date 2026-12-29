@@ -228,6 +228,18 @@ def can_decide(user, review, item=None):
     return bool(owner_id) and _owners_of(user).filter(pk=owner_id).exists()
 
 
+def can_manage(user, review):
+    """
+    May `user` edit or cancel `review`? They need the change permission on
+    it, and must be one of its reviewers (can_decide) or manage its policy
+    (change on the policy). Editing follows the same rule as canceling
+    because it can change who the reviewers are.
+    """
+    if not user.is_authenticated or not allowed(user, 'change', review):
+        return False
+    return can_decide(user, review) or allowed(user, 'change', review.policy)
+
+
 def reviews_for(user, queryset=None):
     """The reviews (of `queryset`, default all) where `user` may decide."""
     queryset = Review.objects.all() if queryset is None else queryset

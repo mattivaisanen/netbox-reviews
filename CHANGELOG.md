@@ -85,8 +85,12 @@ Fixed:
 - Text starting with `=`, `+`, `-` or `@` was exported as a formula.
 - A source without connection settings now shows where to add them and which
   settings match no source, instead of only "server_uri is not set".
+- `import_group_review` saved each new policy first without its filter and
+  then again with it. The policy is now saved once, with its filter.
 - A wrong address on Mark Reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
+- Editing and canceling a review now also check that the user is one of its
+  reviewers or may change its policy.
 - A new policy kept one review per object after picking an object type,
   instead of suggesting one per owner.
 
