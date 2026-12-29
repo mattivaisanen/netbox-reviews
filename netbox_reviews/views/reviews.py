@@ -32,7 +32,7 @@ from ..filters import covered_objects, reviewable_types
 from ..models import Review, ReviewEvent, ReviewItem
 from ..recording import cancel_review, close_follow_up, complete_review, decide, record_review
 from ..settings import get_setting
-from ..status import can_decide, can_review, is_self_review
+from ..status import can_decide, can_manage, can_review, is_self_review
 from .utils import PAGE_SIZE, error_text, require, safe_return_url
 
 
@@ -102,7 +102,7 @@ class ReviewTabMixin:
         return {
             'counts': counts,
             'can_decide': review.is_open and can_decide(request.user, review),
-            'can_manage': review.is_open and allowed(request.user, 'change', review),
+            'can_manage': review.is_open and can_manage(request.user, review),
             'excel': reports.excel_available(),
         }
 
@@ -219,10 +219,9 @@ class ReviewActionMixin(ConditionalLoginRequiredMixin):
         return review
 
     def get_managed_review(self, request, pk):
-        """The review, for a user who may change it."""
-        require(request, 'netbox_reviews.change_review')
+        """The review, for a user who may edit and cancel it."""
         review = self.get_review(request, pk, decide_needed=False)
-        if not allowed(request.user, 'change', review):
+        if not can_manage(request.user, review):
             raise PermissionDenied
         return review
 
