@@ -165,6 +165,7 @@ class DecideTests(TestCase):
         self.assertEqual(review.counts()['approve'], 1)
         self.assertEqual(review.events.last().detail, 'Needed after all')
 
+        self.review.refresh_from_db()
         # Follow-ups decided before the cancellation still count when it is submitted.
         decide(self.item(self.other), self.user, DecisionChoices.ISSUE, 'Old address', checks=['fail'])
         cancel_review(review, self.user, 'Wrong policy again')
