@@ -4,14 +4,16 @@
 {% if denied %}
   <p class="text-center text-muted"><i class="mdi mdi-lock-outline"></i> {% trans "You do not have permission to view reviews." %}</p>
 {% else %}
-  <div class="list-group list-group-flush">
+  <div class="list-group list-group-flush" data-review-list>
     {% for review in reviews %}
       <a href="{{ review.url }}" class="list-group-item list-group-item-action px-1 py-2">
-        {# Always two lines, so that every row looks the same whatever the length of its name. #}
-        <div class="text-break">{{ review.name }}</div>
-        <div>
-          <span class="badge text-bg-{{ review.color }} me-1">{{ review.status }}</span>
-          <span class="text-muted">{{ review.date_label }} {{ review.date|isodate }}</span>
+        {# One row: status icon and name on the left, date on the right. #}
+        <div class="d-flex w-100 justify-content-between align-items-center gap-2" data-review-row>
+          <span class="text-truncate">
+            <span class="badge me-1 text-bg-{{ review.status.color }}" role="img" data-bs-toggle="tooltip" title="{{ review.status.label }}: {{ review.status.meaning }}" aria-label="{{ review.status.label }}"><i class="mdi mdi-{{ review.status.icon }}"></i></span>
+            <span title="{{ review.name }}">{{ review.title }}</span>
+          </span>
+          <span class="text-nowrap {% if review.status.color == 'red' %}text-danger{% else %}text-muted{% endif %}" title="{{ review.date_label }}">{{ review.date|date:"SHORT_DATE_FORMAT" }}</span>
         </div>
       </a>
     {% empty %}
@@ -29,4 +31,30 @@
       </div>
     </a>
   </div>
+  <script>
+    // If a name does not fit beside its date, every row gets its date in small text below the name.
+    document.querySelectorAll('[data-review-list]:not([data-ready])').forEach(list => {
+      list.dataset.ready = '';
+      const rows = [...list.querySelectorAll('[data-review-row]')];
+      const setStacked = stacked => rows.forEach(row => {
+        const [name, date] = row.children;
+        row.classList.toggle('flex-column', stacked);
+        row.classList.toggle('align-items-center', !stacked);
+        row.classList.toggle('gap-2', !stacked);
+        row.classList.toggle('gap-1', stacked);
+        name.classList.toggle('text-truncate', !stacked);
+        date.classList.toggle('small', stacked);
+        // Below the name, not below the icon.
+        date.style.paddingInlineStart = stacked ? `${name.children[1].offsetLeft - name.offsetLeft}px` : '';
+      });
+      let width = 0;
+      new ResizeObserver(() => {
+        // Stacking changes the height, which must not start this again.
+        if (list.clientWidth === width) return;
+        width = list.clientWidth;
+        setStacked(false);
+        setStacked(rows.some(row => row.children[0].scrollWidth > row.children[0].clientWidth));
+      }).observe(list);
+    });
+  </script>
 {% endif %}
