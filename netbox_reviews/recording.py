@@ -4,12 +4,15 @@ daily job all go through these functions, so the rules are the same
 everywhere:
 
 - decide(): one object's checklist answers and decision. A decision can be
-  changed until the review is completed; every change is an audit event.
-- complete_review() / cancel_review(): close a review.
+  changed until the decisions are submitted; every change is an audit event.
+- complete_review(): submit the decisions. The review is completed at once,
+  or when its last follow-up is closed.
+- cancel_review(): close a review without a result.
 - reopen_review(): continue a canceled review.
 - record_review(): "Mark Reviewed" under a one-object-per-review policy,
-  a review opened, decided and completed in one step.
-- close_follow_up(): what a Remove or Issue found decision left to do.
+  a review opened, decided and submitted in one step.
+- close_follow_up(): what a Remove or Issue found decision left to do. The
+  last one completes the review.
 
 Who may decide, cancel and reopen is checked here too (status.can_decide and
 status.can_manage).
@@ -151,8 +154,43 @@ def decide(item, user, decision, comment='', checks=(), seen=None):
     return item
 
 
+def _submit(review, name, when, detail=''):
+    """
+    Make the decisions of `review` final and save it. The review is completed
+    now if no follow-up is open. Otherwise it waits for close_follow_up().
+    """
+    review.submitted_at = when
+    review.submitted_by = name
+    if review.items.filter(follow_up=FollowUpChoices.OPEN).exists():
+        review.status = RoundStatusChoices.FOLLOW_UP
+        action = EventActionChoices.SUBMITTED
+    else:
+        review.status = RoundStatusChoices.COMPLETED
+        review.completed_at = when
+        review.completed_by = name
+        action = EventActionChoices.COMPLETED
+    review.save()
+    _event(review, action, detail=detail, actor=name)
+
+
+def _complete_if_done(review, name):
+    """Complete a review that waited for its follow-ups, if none is open anymore. True if it did."""
+    if review.status != RoundStatusChoices.FOLLOW_UP or review.items.filter(follow_up=FollowUpChoices.OPEN).exists():
+        return False
+    review.snapshot()
+    review.status = RoundStatusChoices.COMPLETED
+    review.completed_at = timezone.now()
+    review.completed_by = name
+    review.save()
+    _event(review, EventActionChoices.COMPLETED, detail=_('All follow-ups are closed.'), actor=name)
+    return True
+
+
 def complete_review(review, user, comment=''):
-    """Close a review once every object has a decision. Decisions are then final."""
+    """
+    Submit a review once every object has a decision. Decisions are then
+    final. The status becomes Completed, or Follow-ups open while there are any.
+    """
     if not review.is_open:
         raise ValidationError(_('This review is already closed.'))
     if not can_decide(user, review):
@@ -161,20 +199,20 @@ def complete_review(review, user, comment=''):
     if pending:
         raise ValidationError(_('Objects that still need a decision: {count}.').format(count=pending))
     with transaction.atomic():
+        # Follow-ups are closed under the same lock, so the last one is never missed.
+        if not Review.objects.select_for_update().get(pk=review.pk).is_open:
+            raise ValidationError(_('This review is already closed.'))
         review.snapshot()
-        review.status = RoundStatusChoices.COMPLETED
-        review.completed_at = timezone.now()
-        review.completed_by = _name(user)
         review.closing_comment = (comment or '').strip()
-        review.save()
         counts = review.counts()
-        _event(review, EventActionChoices.COMPLETED, user, detail=', '.join(
+        _submit(review, _name(user), timezone.now(), detail=', '.join(
             f'{label}: {counts[value]}' for value, label in DecisionChoices if counts[value]
         ))
         if isinstance(review.bundle, DirectoryGroup):
             DirectoryGroup.objects.filter(pk=review.bundle.pk).update(first_review_at=None)
-    from .notices import review_completed
-    review_completed(review)
+    if review.status == RoundStatusChoices.COMPLETED:
+        from .notices import review_completed
+        review_completed(review)
     return review
 
 
@@ -238,19 +276,30 @@ def reopen_review(review, user, reason):
 
 
 def close_follow_up(item, note, user=None, actor=None):
-    """Close an open follow-up: by hand (user and note) or by the daily job (actor and note)."""
+    """
+    Close an open follow-up: by hand (user and note) or by the daily job
+    (actor and note). Closing the last one completes a submitted review.
+    """
     if item.follow_up != FollowUpChoices.OPEN:
         raise ValidationError(_('This object has no open follow-up.'))
     if not (note or '').strip():
         raise ValidationError({'note': _('Describe the action that was taken.')})
-    item.snapshot()
-    item.follow_up = FollowUpChoices.DONE
-    item.follow_up_note = note.strip()[:500]
-    item.follow_up_at = timezone.now()
-    item.follow_up_by = actor or _name(user)
-    item.save()
-    _event(item.review, EventActionChoices.FOLLOW_UP_CLOSED, user, item, f'{item.object_repr}: {item.follow_up_note}',
-           actor=actor)
+    with transaction.atomic():
+        # Two follow-ups closed at the same time wait for each other here, so one of them is the last.
+        item.review = review = Review.objects.select_for_update().get(pk=item.review_id)
+        item.snapshot()
+        item.follow_up = FollowUpChoices.DONE
+        item.follow_up_note = note.strip()[:500]
+        item.follow_up_at = timezone.now()
+        item.follow_up_by = actor or _name(user)
+        item.save()
+        _event(review, EventActionChoices.FOLLOW_UP_CLOSED, user, item, f'{item.object_repr}: {item.follow_up_note}',
+               actor=actor)
+        completed = _complete_if_done(review, item.follow_up_by)
+    # Objects marked reviewed one at a time send no notice when completed.
+    if completed and not review.bundle_key.startswith('object:'):
+        from .notices import review_completed
+        review_completed(review)
     return item
 
 
@@ -269,7 +318,7 @@ def mark_scope(item, state):
 def record_review(policy, obj, user, decision, comment='', checks=()):
     """
     "Mark Reviewed" under a one-object-per-review policy: open a review of
-    `obj`, decide and complete it, all at once. Who may review is checked
+    `obj`, decide and submit it, all at once. Who may review is checked
     by the caller (status.can_review).
     """
     from .bundles import facts_for, key_for
@@ -309,10 +358,6 @@ def record_review(policy, obj, user, decision, comment='', checks=()):
         if item.decided_by is not None:
             check_saved(user, 'change', item)
         _event(review, EventActionChoices.DECIDED, user, item, f'{item.object_repr}: {item.get_decision_display()}')
-        review.status = RoundStatusChoices.COMPLETED
-        review.completed_at = item.decided_at
-        review.completed_by = item.decided_by_name
-        review.save()
-        _event(review, EventActionChoices.COMPLETED, user)
+        _submit(review, item.decided_by_name, item.decided_at)
         _journal(item, obj, item.decided_by)
     return item

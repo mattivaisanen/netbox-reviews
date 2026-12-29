@@ -5,8 +5,11 @@
   {% include 'netbox_reviews/inc/review_progress.html' %}
   {% if counts.pending %}
     <div class="alert alert-warning mt-3">{% blocktrans count counter=counts.pending %}{{ counter }} object still needs a decision.{% plural %}{{ counter }} objects still need a decision.{% endblocktrans %}</div>
+  {% elif counts.follow_up_open %}
+    <div class="alert alert-warning mt-3">{% blocktrans count counter=counts.follow_up_open %}{{ counter }} follow-up is open. The review is completed when it is closed.{% plural %}{{ counter }} follow-ups are open. The review is completed when all of them are closed.{% endblocktrans %}</div>
+    <p>{% trans "After you submit the decisions, they cannot be changed." %}</p>
   {% else %}
     <p class="mt-3">{% trans "After you complete the review, the decisions cannot be changed. The report is then ready for the auditor." %}</p>
   {% endif %}
 {% endblock %}
-{% block submit %}{% trans "Complete review" %}{% endblock %}
+{% block submit %}{% if counts.follow_up_open %}{% trans "Submit Decisions" %}{% else %}{% trans "Complete review" %}{% endif %}{% endblock %}

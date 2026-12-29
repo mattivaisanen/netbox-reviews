@@ -64,7 +64,7 @@ be entered again.
 | Review interval of a group | Policy *AD group access review (N days)*, one per interval, one review per group |
 | AD account, group membership | Directory account, directory membership, with their dates |
 | Review campaign | Review, with its due date, reviewer and completion |
-| Review item: Approve / Remove | Review object: *Approve* / *Remove*; a removal seen in AD closes the follow-up |
+| Review item: Approve / Remove | Review object: *Approve* / *Remove*; a removal seen in AD closes the follow-up, and a review with other removals gets the status *Follow-ups open* |
 | Who did what | Audit trail steps marked *Imported* |
 | Tags, journal entries, bookmarks, subscriptions | Moved to the new objects |
 | Object permissions on the old types | Extended to the new types |

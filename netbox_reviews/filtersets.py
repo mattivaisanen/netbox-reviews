@@ -61,7 +61,7 @@ class ReviewFilterSet(ChangeLoggedModelFilterSet):
         fields = ('id', 'name', 'bundle_key', 'bundle_type', 'bundle_id')
 
     def search(self, queryset, name, value):
-        return _search(queryset, value, 'name', 'bundle_repr', 'completed_by', 'closing_comment')
+        return _search(queryset, value, 'name', 'bundle_repr', 'submitted_by', 'completed_by', 'closing_comment')
 
     def filter_bundled(self, queryset, name, value):
         if value is None:

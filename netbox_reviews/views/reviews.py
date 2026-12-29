@@ -383,7 +383,7 @@ class BulkApproveView(ReviewActionMixin, View):
 
 @register_model_view(Review, 'complete', path='complete')
 class CompleteReviewView(ReviewActionMixin, View):
-    """Close a review once every object has a decision. Any of its reviewers may."""
+    """Submit a review once every object has a decision. Any of its reviewers may."""
     template_name = 'netbox_reviews/review_complete.html'
 
     def _context(self, review, form):
@@ -399,7 +399,11 @@ class CompleteReviewView(ReviewActionMixin, View):
         if form.is_valid():
             try:
                 complete_review(review, request.user, form.cleaned_data['comment'])
-                messages.success(request, _('The review was completed.'))
+                if review.status == RoundStatusChoices.COMPLETED:
+                    messages.success(request, _('The review was completed.'))
+                else:
+                    messages.success(request, _('The decisions were submitted. The review is completed when all '
+                                                'follow-ups are closed.'))
                 return redirect(review.get_absolute_url())
             except (ValidationError, PermissionDenied) as error:
                 messages.error(request, error_text(error))
@@ -512,9 +516,9 @@ class ReviewItemView(generic.ObjectView):
         obj = instance.object
         previous = ReviewItem.objects.filter(
             policy=instance.policy, object_type=instance.object_type, object_id=instance.object_id,
-            review__status=RoundStatusChoices.COMPLETED,
+            review__status__in=RoundStatusChoices.SUBMITTED,
         ).exclude(pk=instance.pk).exclude(decision=DecisionChoices.PENDING).select_related('review').order_by(
-            '-review__completed_at',
+            '-review__submitted_at',
         ).first()
         pending = review.pending_items().order_by('object_repr', 'pk')
         position = review.items.filter(object_repr__lt=instance.object_repr).count() + 1
@@ -523,7 +527,7 @@ class ReviewItemView(generic.ObjectView):
             'review': review,
             'live_object': obj,
             'previous': previous,
-            'changes': _changes_since(obj, previous.review.completed_at if previous else None),
+            'changes': _changes_since(obj, previous.review.submitted_at if previous else None),
             'changes_in_review': _changes_since(obj, review.data_as_of),
             'stale_logon': _stale_logon_days(obj),
             'self_review': obj is not None and review.policy.block_self_review and is_self_review(request.user, obj),
@@ -580,8 +584,12 @@ class CloseFollowUpView(ConditionalLoginRequiredMixin, View):
         form = forms.FollowUpForm(request.POST)
         if form.is_valid():
             try:
+                waiting = item.review.status == RoundStatusChoices.FOLLOW_UP
                 close_follow_up(item, form.cleaned_data['note'], user=request.user)
-                messages.success(request, _('The follow-up was closed.'))
+                if waiting and item.review.status == RoundStatusChoices.COMPLETED:
+                    messages.success(request, _('The last follow-up was closed. The review is now completed.'))
+                else:
+                    messages.success(request, _('The follow-up was closed.'))
                 return redirect(item.get_absolute_url())
             except ValidationError as error:
                 messages.error(request, error_text(error))

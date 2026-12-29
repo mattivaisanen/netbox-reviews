@@ -27,7 +27,10 @@ How the plugin is put together, and why.
   how they are grouped (`bundle_by`).
 - `Review`: one review of one bundle (`bundle_key`: `''` for all objects,
   `'<field>:<pk>'` per relation, `'object:<pk>'` per object). At most one
-  open review per policy and bundle (constraint).
+  open review per policy and bundle (constraint). `submitted_at` is when the
+  decisions became final, and what every due date counts from. `completed_at`
+  is set at the same time, or when the last follow-up closes (status
+  `follow_up` in between).
 - `ReviewItem`: one object in a review, with its decision, checklist
   answers, facts (data shown to the reviewer) and follow-up. Was `Review`
   before 0.2.0 (migration 0005 renames it; 0006 wraps old rows in
@@ -36,7 +39,7 @@ How the plugin is put together, and why.
 - `Source`, `DirectoryGroup`, `DirectoryAccount`, `DirectoryMembership`:
   data read from directories. A removed membership keeps its row with
   `removed_at` set. `DirectoryGroup.first_review_at` replaces the policy's
-  first due date for that group until its first review is completed. The
+  first due date for that group until its first review is submitted. The
   15-minute source job opens these reviews.
 
 ## Module map

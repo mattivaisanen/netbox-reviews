@@ -240,10 +240,16 @@ def review_timeline(review):
         (_('Reopened'), event.time, event.actor_name)
         for event in review.events.filter(action=EventActionChoices.REOPENED)
     ]
-    if review.status == RoundStatusChoices.COMPLETED:
+    if review.status in RoundStatusChoices.SUBMITTED:
         late = review.days_late
         timing = _('on time') if not late else _('{days} days late').format(days=late)
-        steps.append((f"{_('Completed')} ({timing})", review.completed_at, review.completed_by))
+        if review.completed_at == review.submitted_at:
+            steps.append((f"{_('Completed')} ({timing})", review.completed_at, review.completed_by))
+        else:
+            # Follow-ups were left: the reviewers were done before the review was.
+            steps.append((f"{_('Decisions submitted')} ({timing})", review.submitted_at, review.submitted_by))
+            if review.completed_at:
+                steps.append((_('Completed'), review.completed_at, review.completed_by))
     elif review.status == RoundStatusChoices.CANCELLED:
         steps.append((_('Canceled'), review.last_updated, review.completed_by))
     return steps
@@ -370,9 +376,10 @@ def review_xlsx(review):
 #
 
 def audit_reviews(user, after, before, control='', source=None):
-    """Reviews completed or opened in the period that `user` may view, with counts per decision."""
+    """Reviews submitted in the period, or opened in it and still open, that `user` may view, with
+    counts per decision."""
     reviews = Review.objects.restrict(user, 'view').filter(
-        Q(completed_at__date__gte=after, completed_at__date__lte=before)
+        Q(submitted_at__date__gte=after, submitted_at__date__lte=before)
         | Q(created__date__gte=after, created__date__lte=before, status=RoundStatusChoices.OPEN)
     ).exclude(bundle_key__startswith='object:').select_related('policy')
     if control:
@@ -385,12 +392,13 @@ def audit_reviews(user, after, before, control='', source=None):
     return reviews.annotate(
         item_count=Count('items'), follow_ups=Count('items', filter=Q(items__follow_up=FollowUpChoices.OPEN)),
         **counts,
-    ).order_by('policy__name', 'completed_at', 'pk')
+    ).order_by('policy__name', 'submitted_at', 'pk')
 
 
 AUDIT_HEADER = (
-    'Review', 'Policy', 'Control', 'Bundle', 'Objects', 'Opened', 'Due', 'Completed', 'Completed by', 'On time',
-    'Approve', 'Corrected', 'Issue found', 'Remove', 'Follow-ups open', 'Report ID',
+    'Review', 'Policy', 'Control', 'Bundle', 'Objects', 'Opened', 'Due', 'Submitted', 'Submitted by',
+    'Completed', 'Completed by', 'On time', 'Approve', 'Corrected', 'Issue found', 'Remove',
+    'Follow-ups open', 'Report ID',
 )
 
 
@@ -399,7 +407,8 @@ def audit_rows(reviews):
         on_time = review.completed_on_time
         yield (
             review.name, review.policy.name, review.policy.control_reference, review.bundle_repr, review.item_count,
-            _local(review.created), review.due_date, _local(review.completed_at), review.completed_by,
+            _local(review.created), review.due_date, _local(review.submitted_at), review.submitted_by,
+            _local(review.completed_at), review.completed_by,
             '' if on_time is None else (_('Yes') if on_time else _('No')),
             review.n_approve, review.n_corrected, review.n_issue, review.n_remove, review.follow_ups,
             report_id(review),
@@ -414,7 +423,7 @@ def audit_summary(user, after, before, control='', source=None):
     summary, _rows = status_report(user, policies)
     reviews = list(audit_reviews(user, after, before, control, source))
     one_object = Review.objects.restrict(user, 'view').filter(
-        bundle_key__startswith='object:', completed_at__date__gte=after, completed_at__date__lte=before,
+        bundle_key__startswith='object:', submitted_at__date__gte=after, submitted_at__date__lte=before,
     )
     completed = [review for review in reviews if review.status == RoundStatusChoices.COMPLETED]
     return {
@@ -423,6 +432,7 @@ def audit_summary(user, after, before, control='', source=None):
         'totals': {
             'reviews': len(reviews),
             'completed': len(completed),
+            'waiting': sum(1 for review in reviews if review.status == RoundStatusChoices.FOLLOW_UP),
             'on_time': sum(1 for review in completed if review.completed_on_time),
             'objects': sum(review.item_count for review in reviews),
             'follow_ups': sum(review.follow_ups for review in reviews),

@@ -46,6 +46,13 @@ New:
 
 Changed:
 
+- A review with open follow-ups is no longer completed. Its status is
+  *Follow-ups open* until the last follow-up is closed. Upgrading also
+  changes completed reviews that still have open follow-ups. Due dates and
+  "on time" count from the day the decisions were submitted.
+- REST API: reviews have the status `follow_up`, `submitted_at` and
+  `submitted_by`. `completed_at` is empty while follow-ups are open.
+- My Reviews also lists reviews that wait for follow-ups.
 - Existing reviews become completed one-object reviews, and existing
   policies keep reviewing one object at a time. Results *Confirmed* and
   *Issues found* are now *Approve* and *Issue found*.

@@ -5,7 +5,8 @@ Review policies, reviews and their objects.
   often, by whom, with which checklist, and how objects are bundled into
   reviews (`bundle_by`).
 - A Review is one round: a fixed set of objects, opened, decided object by
-  object, then completed. Its objects are ReviewItems.
+  object, submitted, and completed once its follow-ups are closed. Its
+  objects are ReviewItems.
 - ReviewEvent is the review's audit trail: who did what, when.
 
 Nothing that can be computed is stored: due dates and statuses of objects
@@ -118,8 +119,8 @@ class ReviewPolicy(NetBoxModel):
     )
     follow_up_days = models.PositiveIntegerField(
         verbose_name=_('follow-up reminder (days)'), default=30,
-        help_text=_('The number of days after the review is completed. If a follow-up is still open then, it '
-                    'is reported.'),
+        help_text=_('The number of days after the decisions are submitted. If a follow-up is still open then, '
+                    'it is reported.'),
     )
     retired_statuses = models.JSONField(
         verbose_name=_('retired statuses'), default=list, blank=True,
@@ -214,7 +215,7 @@ class ReviewPolicy(NetBoxModel):
 class Review(NotificationsMixin, ChangeLoggedModel):
     """
     One round of reviewing: the objects a policy covered when it opened (in
-    one bundle), each decided on its own. Completed reviews cannot change;
+    one bundle), each decided on its own. Submitted decisions cannot change;
     only superusers may delete one.
     """
     policy = models.ForeignKey(
@@ -239,6 +240,11 @@ class Review(NotificationsMixin, ChangeLoggedModel):
     # When the objects' data shown to reviewers was read.
     data_as_of = models.DateTimeField(verbose_name=_('data as of'), default=timezone.now)
     opened_by = models.CharField(verbose_name=_('opened by'), max_length=150, blank=True)
+    # When the reviewers finished deciding. Due dates and "on time" count from
+    # here, because a follow-up can take long after the objects were reviewed.
+    submitted_at = models.DateTimeField(verbose_name=_('decisions submitted'), null=True, blank=True)
+    submitted_by = models.CharField(verbose_name=_('decisions submitted by'), max_length=150, blank=True)
+    # Same as submitted, or when the last follow-up was closed.
     completed_at = models.DateTimeField(verbose_name=_('completed'), null=True, blank=True)
     completed_by = models.CharField(verbose_name=_('completed by'), max_length=150, blank=True)
     closing_comment = models.TextField(verbose_name=_('closing comment'), blank=True)
@@ -294,16 +300,16 @@ class Review(NotificationsMixin, ChangeLoggedModel):
 
     @property
     def completed_on_time(self):
-        """True or False once completed, None while open or cancelled."""
-        if self.completed_at is None:
+        """True or False once the decisions are submitted, None while open or cancelled."""
+        if self.submitted_at is None:
             return None
-        return timezone.localdate(self.completed_at) <= self.due_date
+        return timezone.localdate(self.submitted_at) <= self.due_date
 
     @property
     def days_late(self):
-        if self.completed_at is None:
+        if self.submitted_at is None:
             return None
-        return max((timezone.localdate(self.completed_at) - self.due_date).days, 0)
+        return max((timezone.localdate(self.submitted_at) - self.due_date).days, 0)
 
     def counts(self):
         """Objects per decision, plus 'total', 'done' and 'follow_up_open'."""
@@ -333,7 +339,7 @@ class ReviewItem(ChangeLoggedModel):
     """
     One object in one review: a copy of what the reviewer saw, the checklist
     answers and the decision. The plugin offers no way to edit a decision
-    once its review is completed.
+    once the decisions of its review are submitted.
     """
     review = models.ForeignKey(
         to=Review, verbose_name=_('review'), on_delete=models.CASCADE, related_name='items',
@@ -369,7 +375,7 @@ class ReviewItem(ChangeLoggedModel):
     # Kept as text too, so the record keeps the name if the user is deleted.
     decided_by_name = models.CharField(verbose_name=_('decided by'), max_length=150, blank=True)
     decided_at = models.DateTimeField(verbose_name=_('decided at'), null=True, blank=True)
-    # How often the decision was changed before the review was completed.
+    # How often the decision was changed before the decisions were submitted.
     change_count = models.PositiveIntegerField(verbose_name=_('changes'), default=0)
     # Not named snapshot: that is a NetBox method on every change-logged model.
     object_data = models.JSONField(

@@ -76,6 +76,8 @@ class ReviewTable(NetBoxTable):
     reviewer = tables.Column(linkify=True)
     reviewer_group = tables.Column(linkify=True)
     owner = tables.Column(linkify=True)
+    submitted_at = columns.DateTimeColumn(verbose_name=_('Decisions submitted'))
+    submitted_by = tables.Column()
     completed_at = columns.DateTimeColumn(verbose_name=_('Completed'))
     completed_by = tables.Column()
     control_reference = tables.Column(accessor=Accessor('policy__control_reference'), verbose_name=_('Control'))
@@ -86,7 +88,8 @@ class ReviewTable(NetBoxTable):
         model = Review
         fields = (
             'pk', 'id', 'name', 'policy', 'control_reference', 'bundle_repr', 'status', 'progress', 'due_date',
-            'reviewer', 'reviewer_group', 'owner', 'opened_by', 'created', 'completed_at', 'completed_by',
+            'reviewer', 'reviewer_group', 'owner', 'opened_by', 'created', 'submitted_at', 'submitted_by',
+            'completed_at', 'completed_by',
         )
         default_columns = ('name', 'policy', 'bundle_repr', 'status', 'progress', 'due_date', 'completed_at')
 

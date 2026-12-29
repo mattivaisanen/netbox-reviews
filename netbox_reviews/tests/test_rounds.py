@@ -10,12 +10,19 @@ from dcim.models import Device, Site
 from extras.models import Notification
 from users.models import Group, Owner
 
-from ..bundles import bundle_keys, new_objects, open_due_reviews, open_review
-from ..choices import DecisionChoices, EventActionChoices, FollowUpChoices, ReviewStatusChoices, ScopeChoices
+from ..bundles import bundle_keys, due_date_for, new_objects, open_due_reviews, open_review
+from ..choices import (
+    DecisionChoices,
+    EventActionChoices,
+    FollowUpChoices,
+    ReviewStatusChoices,
+    RoundStatusChoices,
+    ScopeChoices,
+)
 from ..jobs import check_scope, close_done_follow_ups
 from ..models import Review
-from ..notices import review_notices
-from ..recording import cancel_review, complete_review, decide, reopen_review
+from ..notices import follow_up_notices, review_notices
+from ..recording import cancel_review, close_follow_up, complete_review, decide, reopen_review
 from ..status import annotate, can_decide
 from .utils import make_policy, make_site, make_user
 
@@ -110,12 +117,34 @@ class DecideTests(TestCase):
 
         complete_review(self.review, self.user, 'All done')
         self.review.refresh_from_db()
-        self.assertEqual(self.review.completed_by, 'reviewer')
+        # An open follow-up keeps the review from being completed.
+        self.assertEqual((self.review.status, self.review.completed_at), (RoundStatusChoices.FOLLOW_UP, None))
+        self.assertEqual(self.review.submitted_by, 'reviewer')
         self.assertTrue(self.review.completed_on_time)
-        # Completed reviews count as reviewed; decisions are then final.
+        # Submitted reviews count as reviewed; decisions are then final.
         self.assertEqual(annotate(self.policy).get(pk=self.site.pk).review_status, ReviewStatusChoices.OK)
         with self.assertRaises(ValidationError):
             decide(self.item(self.site), self.user, DecisionChoices.APPROVE, checks=['pass'])
+
+    def test_last_follow_up_completes_the_review(self):
+        for site in (self.site, self.other):
+            decide(self.item(site), self.user, DecisionChoices.ISSUE, 'Old address', checks=['fail'])
+        complete_review(self.review, self.user)
+        # Reviewed on time, while the follow-ups took 50 days.
+        submitted = timezone.now() - timedelta(days=50)
+        Review.objects.filter(pk=self.review.pk).update(submitted_at=submitted, due_date=submitted.date())
+        # Late follow-ups are reported once each; the review itself is not overdue.
+        self.assertEqual((follow_up_notices(), follow_up_notices(), review_notices()), (2, 0, 0))
+
+        close_follow_up(self.item(self.site), 'Fixed', user=self.user)
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.status, RoundStatusChoices.FOLLOW_UP)
+        close_follow_up(self.item(self.other), 'Fixed', user=make_user('fixer'))
+        self.review.refresh_from_db()
+        self.assertEqual((self.review.status, self.review.completed_by), (RoundStatusChoices.COMPLETED, 'fixer'))
+        self.assertTrue(self.review.completed_on_time)
+        # The next review counts from the day the objects were reviewed.
+        self.assertEqual(due_date_for(self.policy, ''), timezone.localdate(submitted) + self.policy.interval)
 
     def test_reopen_a_canceled_review(self):
         decide(self.item(self.site), self.user, DecisionChoices.APPROVE, checks=['pass'])
@@ -135,6 +164,13 @@ class DecideTests(TestCase):
         self.assertEqual(review.due_date, self.review.due_date)
         self.assertEqual(review.counts()['approve'], 1)
         self.assertEqual(review.events.last().detail, 'Needed after all')
+
+        self.review.refresh_from_db()
+        # Follow-ups decided before the cancellation still count when it is submitted.
+        decide(self.item(self.other), self.user, DecisionChoices.ISSUE, 'Old address', checks=['fail'])
+        cancel_review(review, self.user, 'Wrong policy again')
+        review = complete_review(reopen_review(review, self.user, 'Needed'), self.user)
+        self.assertEqual((review.status, review.completed_at), (RoundStatusChoices.FOLLOW_UP, None))
 
     def test_two_reviewers_at_once(self):
         item = self.item(self.site)

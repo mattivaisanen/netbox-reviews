@@ -201,7 +201,14 @@ class ReviewFlowTests(TestCase):
         response = self.client.post(self.url('review_complete'), {'comment': 'Done'})
         self.assertEqual(response.status_code, 302)
         self.review.refresh_from_db()
-        self.assertIsNotNone(self.review.completed_at)
+        self.assertIsNotNone(self.review.submitted_at)
+        # The review waits for the follow-up: listed under My Reviews, completed once it is closed.
+        self.assertIsNone(self.review.completed_at)
+        self.assertContains(self.client.get(reverse('plugins:netbox_reviews:my_reviews')), self.review.name)
+        close = reverse('plugins:netbox_reviews:reviewitem_close_follow_up', args=[item.pk])
+        self.client.post(close, {'note': 'Street corrected'})
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.status, 'completed')
 
         report = self.client.get(self.url('review_report'))
         self.assertContains(report, 'SHA-256')

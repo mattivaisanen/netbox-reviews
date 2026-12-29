@@ -145,18 +145,18 @@ def review_notices(today=None):
 
 
 def follow_up_notices(today=None):
-    """Follow-ups still open `follow_up_days` after their review completed:
+    """Follow-ups still open `follow_up_days` after the decisions were submitted:
     told to whoever decided, and to the escalation group. Once per object."""
     from users.models import User
 
     today = today or timezone.localdate()
     sent = 0
     items = ReviewItem.objects.filter(
-        follow_up=FollowUpChoices.OPEN, review__status=RoundStatusChoices.COMPLETED,
+        follow_up=FollowUpChoices.OPEN, review__status=RoundStatusChoices.FOLLOW_UP,
     ).select_related('review', 'review__policy', 'decided_by')
     for item in items:
         policy = item.review.policy
-        if timezone.localdate(item.review.completed_at) + timedelta(days=policy.follow_up_days) > today:
+        if timezone.localdate(item.review.submitted_at) + timedelta(days=policy.follow_up_days) > today:
             continue
         users = list(_group_users(policy.escalation_group_id))
         if item.decided_by_id:

@@ -4,8 +4,9 @@ and who may review what.
 
 For each object a policy covers:
 
-- last review: when the newest completed review that decided the object
-  under that policy was completed;
+- last review: when the decisions of the newest review that decided the
+  object under that policy were submitted. Open follow-ups do not matter:
+  the object was reviewed;
 - due date: last review + the policy's interval. If the object was never
   reviewed under it: the time set for the first review of its directory
   group plus the time to review, or else the policy's "first review due";
@@ -43,9 +44,9 @@ from .models import Review, ReviewItem, ReviewPolicy
 
 
 def _decided(policy):
-    """Decided objects of completed reviews under `policy`: what counts as reviewed."""
+    """Decided objects of submitted reviews under `policy`: what counts as reviewed."""
     return ReviewItem.objects.filter(
-        policy=policy, object_type_id=policy.object_type_id, review__status=RoundStatusChoices.COMPLETED,
+        policy=policy, object_type_id=policy.object_type_id, review__status__in=RoundStatusChoices.SUBMITTED,
     ).exclude(decision=DecisionChoices.PENDING)
 
 
@@ -59,7 +60,7 @@ def annotate(policy, queryset=None, today=None):
         return None
     if queryset is not None:
         covered = covered.filter(pk__in=queryset.values('pk'))
-    last = _decided(policy).filter(object_id=OuterRef('pk')).order_by('-review__completed_at')
+    last = _decided(policy).filter(object_id=OuterRef('pk')).order_by('-review__submitted_at')
     tz = timezone.get_current_timezone()
     first_due = Value(policy.first_review_due, output_field=DateField())
     if reviews_each_group(policy):
@@ -84,7 +85,7 @@ def annotate(policy, queryset=None, today=None):
     )
     soon = today + timedelta(days=policy.due_soon_days)
     return covered.annotate(
-        review_last=Subquery(last.values('review__completed_at')[:1]),
+        review_last=Subquery(last.values('review__submitted_at')[:1]),
         review_by=Subquery(last.values('decided_by_name')[:1]),
     ).annotate(review_due=due).annotate(
         review_status=Case(
@@ -101,7 +102,7 @@ def annotate(policy, queryset=None, today=None):
 class ReviewState:
     """Where one object stands under one policy."""
     policy: ReviewPolicy
-    #: The object's newest decision in a completed review (a ReviewItem), or None.
+    #: The object's newest decision in a submitted review (a ReviewItem), or None.
     last_review: ReviewItem | None
     due: date
     status: str
@@ -110,7 +111,7 @@ class ReviewState:
 
     @property
     def last_reviewed(self) -> datetime | None:
-        return self.last_review.review.completed_at if self.last_review else None
+        return self.last_review.review.submitted_at if self.last_review else None
 
     @property
     def reviewed_by(self):
@@ -146,7 +147,7 @@ def states_for(obj, user=None):
             continue
         last_review = _decided(policy).filter(object_id=obj.pk).select_related(
             'review', 'decided_by',
-        ).order_by('-review__completed_at').first()
+        ).order_by('-review__submitted_at').first()
         open_item = open_items.filter(
             policy=policy, object_type_id=policy.object_type_id, object_id=obj.pk,
         ).select_related('review').first()
