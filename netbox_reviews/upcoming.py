@@ -4,6 +4,7 @@ The reviews to expect: what the dashboard widget lists.
 - Open reviews, by due date. They are always listed, overdue ones first.
 - Policies that review each object separately have no review to open, so each
   is one row, with the number of objects due in the period.
+- Reviews that wait for follow-ups, longest waiting first.
 - Planned reviews: those the schedule (bundles.open_due_reviews) opens in the
   period, by opening date.
 
@@ -25,19 +26,26 @@ from .models import DirectoryGroup, Review, ReviewPolicy
 from .reports import policy_objects, visible
 from .status import can_review_bundle, reviews_for
 
+#: The parts of the list, in the order they are shown.
+OPEN, FOLLOW_UP, PLANNED = range(3)
+
 
 @dataclass
 class UpcomingReview:
     """One row of the widget."""
     name: str
     url: str
-    #: The due date, or the opening date of a planned review.
     date: date
     status: str
     color: str
-    planned: bool = False
+    section: int = OPEN
     #: For example "3 objects", for a policy without grouped reviews.
     detail: str = ''
+
+    @property
+    def date_label(self):
+        """What the date means."""
+        return {OPEN: _('Due'), FOLLOW_UP: _('Submitted'), PLANNED: _('Opens')}[self.section]
 
 
 def _due_status(due, policy, today):
@@ -49,19 +57,26 @@ def _due_status(due, policy, today):
     return _('Open'), 'blue'
 
 
-def _open_reviews(user, policies, mine, today):
-    reviews = Review.objects.restrict(user, 'view').filter(status=RoundStatusChoices.OPEN)
+def _started_reviews(user, policies, mine, today):
+    """Open reviews, and submitted ones that wait for follow-ups."""
+    reviews = Review.objects.restrict(user, 'view').filter(
+        status__in=(RoundStatusChoices.OPEN, RoundStatusChoices.FOLLOW_UP),
+    )
     if policies is not None:
         reviews = reviews.filter(policy__in=policies)
     if mine:
         reviews = reviews_for(user, reviews)
-    return [
-        UpcomingReview(
-            review.name, review.get_absolute_url(), review.due_date,
-            *_due_status(review.due_date, review.policy, today),
-        )
-        for review in reviews.select_related('policy')
-    ]
+    rows = []
+    for review in reviews.select_related('policy'):
+        if review.is_open:
+            section, day = OPEN, review.due_date
+            status, color = _due_status(day, review.policy, today)
+        else:
+            # The due date no longer matters: the objects are reviewed.
+            section, day = FOLLOW_UP, timezone.localdate(review.submitted_at)
+            status, color = review.get_status_display(), review.get_status_color()
+        rows.append(UpcomingReview(review.name, review.get_absolute_url(), day, status, color, section=section))
+    return rows
 
 
 def _objects_due(user, policy, mine, today, until):
@@ -118,21 +133,21 @@ def _planned_reviews(user, policy, mine, today, until):
             continue
         planned.append(UpcomingReview(
             review_name(policy, bundle_repr, opens), policy.get_absolute_url(), opens, _('Planned'), 'cyan',
-            planned=True,
+            section=PLANNED,
         ))
     return planned
 
 
 def upcoming_reviews(user, days, policy_ids=(), mine=False):
-    """[UpcomingReview]: what is open, then what opens in the next `days` days."""
+    """[UpcomingReview]: what is open, what waits for follow-ups, then what opens in the next `days` days."""
     today = timezone.localdate()
     until = today + timedelta(days=days)
     policies = ReviewPolicy.objects.restrict(user, 'view').select_related('object_type', 'reviewer_group')
     if policy_ids:
         policies = policies.filter(pk__in=policy_ids)
 
-    # Open reviews stay listed when their policy is disabled, or hidden from the user.
-    rows = _open_reviews(user, policies if policy_ids else None, mine, today)
+    # Started reviews stay listed when their policy is disabled, or hidden from the user.
+    rows = _started_reviews(user, policies if policy_ids else None, mine, today)
     for policy in policies.filter(enabled=True):
         if policy.per_object:
             row = _objects_due(user, policy, mine, today, until)
@@ -140,4 +155,4 @@ def upcoming_reviews(user, days, policy_ids=(), mine=False):
                 rows.append(row)
         else:
             rows.extend(_planned_reviews(user, policy, mine, today, until))
-    return sorted(rows, key=lambda row: (row.planned, row.date, row.name))
+    return sorted(rows, key=lambda row: (row.section, row.date, row.name))

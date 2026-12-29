@@ -111,7 +111,8 @@ it. Until then:
 | Audit summary | All reviews in a period: printable, CSV, Excel, or an audit pack (ZIP) with every review report. |
 
 The **Upcoming Reviews** dashboard widget lists open reviews by due date,
-then the reviews that open in the next days. A policy that reviews each
+then reviews with open follow-ups, then the reviews that open in the next
+days. A policy that reviews each
 object separately has one row with the number of objects due. In the
 widget's settings, select the days ahead, the maximum number of reviews,
 the policies, and whether to show only your own reviews.

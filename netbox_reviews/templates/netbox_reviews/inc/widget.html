@@ -14,7 +14,7 @@
           </span>
           <span>
             <span class="badge text-bg-{{ review.color }} me-1">{{ review.status }}</span>
-            <span class="text-muted">{% if review.planned %}{% trans "Opens" %}{% else %}{% trans "Due" %}{% endif %} {{ review.date|isodate }}</span>
+            <span class="text-muted">{{ review.date_label }} {{ review.date|isodate }}</span>
           </span>
         </div>
       </a>

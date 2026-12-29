@@ -1,6 +1,6 @@
 """
-The "Upcoming Reviews" dashboard widget: open reviews and the reviews that
-open next, optionally of some policies or only your own.
+The "Upcoming Reviews" dashboard widget: open reviews, reviews that wait for
+follow-ups and the reviews that open next, optionally of some policies or only your own.
 """
 from django import forms
 from django.template.loader import render_to_string
@@ -37,8 +37,8 @@ class ReviewsWidget(DashboardWidget):
     class ConfigForm(WidgetConfigForm):
         days = forms.IntegerField(
             min_value=1, max_value=366, initial=30, label=_('Days ahead'),
-            help_text=_('Planned reviews are shown this number of days before they open. Open reviews are always '
-                        'shown.'),
+            help_text=_('Planned reviews are shown this number of days before they open. Open reviews and '
+                        'reviews with open follow-ups are always shown.'),
         )
         limit = forms.IntegerField(min_value=1, max_value=50, initial=10, label=_('Maximum number of reviews'))
         policies = forms.MultipleChoiceField(

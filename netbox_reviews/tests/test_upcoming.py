@@ -7,6 +7,7 @@ from django.utils import timezone
 from users.models import Group, Owner, User
 
 from ..bundles import open_due_reviews
+from ..choices import RoundStatusChoices
 from ..models import Review
 from ..upcoming import upcoming_reviews
 from ..widgets import ReviewsWidget
@@ -24,6 +25,10 @@ class UpcomingReviewsTests(TestCase):
     def test_reviews_and_not_their_objects(self):
         make_policy('Open', bundle_by='owner', first_due_in_days=5, review_days=30)
         open_due_reviews()
+        # Submitted with a follow-up left to do.
+        policy = make_policy('Waiting', bundle_by='', first_due_in_days=90, review_days=30)
+        Review.objects.create(policy=policy, name='Waiting', status=RoundStatusChoices.FOLLOW_UP,
+                              due_date=self.today - timedelta(days=9), submitted_at=timezone.now())
         make_policy('Next', bundle_by='owner', first_due_in_days=50, review_days=30)
         make_policy('Later', bundle_by='owner', first_due_in_days=90, review_days=30)
         make_policy('Single', first_due_in_days=10)
@@ -34,6 +39,7 @@ class UpcomingReviewsTests(TestCase):
             [
                 ('Open', 'Due soon', timedelta(days=5), ''),
                 ('Single', 'Due soon', timedelta(days=10), '2 objects'),
+                ('Waiting', 'Follow-ups open', timedelta(0), ''),
                 ('Next', 'Planned', timedelta(days=20), ''),
             ],
         )
