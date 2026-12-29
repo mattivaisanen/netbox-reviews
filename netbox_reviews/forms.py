@@ -334,6 +334,10 @@ class CancelReviewForm(forms.Form):
     reason = forms.CharField(widget=forms.Textarea(attrs={'rows': 2}), label=_('Reason'))
 
 
+class ReopenReviewForm(forms.Form):
+    reason = forms.CharField(widget=forms.Textarea(attrs={'rows': 2}), label=_('Reason'))
+
+
 class FollowUpForm(forms.Form):
     note = forms.CharField(
         max_length=500, label=_('Action taken'),

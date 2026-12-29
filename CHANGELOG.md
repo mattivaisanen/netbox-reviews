@@ -36,6 +36,8 @@ New:
 - Reviewers are warned about accounts that have not logged on for
   `stale_logon_days`.
 - Policy filters accept custom fields (`cf_...`).
+- Canceled reviews can be reopened, on the page or with the REST API action
+  `reopen`.
 - `sync_timeout` setting, and `manage.py` commands warn about wrong values
   in `configuration.py`.
 - Optional extras `ad` (python-ldap) and `excel` (openpyxl).

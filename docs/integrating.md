@@ -44,7 +44,7 @@ if reviews is not None and reviews.API_VERSION >= 3:
 
 ## REST API
 
-Under `/api/plugins/reviews/`: `policies`, `reviews` (actions `complete`
-and `cancel`), `review-objects` (action `decide`; a `POST` records a
+Under `/api/plugins/reviews/`: `policies`, `reviews` (actions `complete`,
+`cancel` and `reopen`), `review-objects` (action `decide`; a `POST` records a
 one-object review for per-object policies), `sources` (action `sync`),
 `groups`, `accounts`, `memberships` and `status`.

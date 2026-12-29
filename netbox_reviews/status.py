@@ -230,7 +230,7 @@ def can_decide(user, review, item=None):
 
 def can_manage(user, review):
     """
-    May `user` edit or cancel `review`? They need the change permission on
+    May `user` edit, cancel or reopen `review`? They need the change permission on
     it, and must be one of its reviewers (can_decide) or manage its policy
     (change on the policy). Editing follows the same rule as canceling
     because it can change who the reviewers are.

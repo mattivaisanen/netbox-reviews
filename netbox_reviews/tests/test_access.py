@@ -142,6 +142,23 @@ class ManageReviewTests(TestCase):
         self.assertEqual(self.statuses(outsider), [403, 403, 403, 403])
         self.assertNotContains(self.client.get(self.url), f'{self.url}cancel/')
 
+    def test_reopening_follows_the_same_rule(self):
+        reviewer = self.make_user_without_policies('member')
+        reviewer.groups.add(self.reviewers)
+        page, api = f'{self.url}reopen/', f'{API}reviews/{self.review.pk}/reopen/'
+        data = {'reason': 'Canceled by mistake'}
+        for user, expected in ((self.make_user_without_policies('outsider'), [403, 403, 403]),
+                               (reviewer, [200, 302, 200])):
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+                Review.objects.filter(pk=self.review.pk).update(status='cancelled')
+                button = f'href="{page}"' in self.client.get(self.url).content.decode()
+                self.assertEqual(button, user == reviewer)
+                result = [self.client.get(page).status_code, self.client.post(page, data).status_code]
+                Review.objects.filter(pk=self.review.pk).update(status='cancelled')
+                result.append(self.client.post(api, data, content_type='application/json').status_code)
+                self.assertEqual(result, expected)
+
     def test_reviewer_and_policy_manager_may(self):
         reviewer = self.make_user_without_policies('member')
         reviewer.groups.add(self.reviewers)

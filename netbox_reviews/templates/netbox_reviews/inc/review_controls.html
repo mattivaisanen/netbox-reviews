@@ -1,5 +1,5 @@
 {% load i18n %}
-{# Buttons above every tab of an open review. #}
+{# Buttons above every tab of a review. #}
 {% if object.is_open %}
   {% if can_decide and counts.pending %}
     <a href="{% url 'plugins:netbox_reviews:review_continue' pk=object.pk %}" class="btn btn-primary">
@@ -19,4 +19,8 @@
       <i class="mdi mdi-cancel" aria-hidden="true"></i> {% trans "Cancel Review" %}
     </a>
   {% endif %}
+{% elif can_reopen %}
+  <a href="{% url 'plugins:netbox_reviews:review_reopen' pk=object.pk %}" class="btn btn-primary">
+    <i class="mdi mdi-restore" aria-hidden="true"></i> {% trans "Reopen Review" %}
+  </a>
 {% endif %}
