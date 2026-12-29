@@ -4,7 +4,7 @@ from datetime import timedelta
 from unittest import mock
 
 from django.contrib.contenttypes.models import ContentType
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rq.timeouts import JobTimeoutException
@@ -16,7 +16,7 @@ from ..choices import DecisionChoices, FollowUpChoices
 from ..jobs import close_done_follow_ups
 from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, ReviewPolicy, Source
 from ..recording import complete_review, decide
-from ..sources import Connector
+from ..sources import Connector, connector_for
 from ..sources.ad import AccountEntry, GroupEntry, GroupMembers
 from ..sources.sync import add_groups, sync_source
 from ..status import annotate
@@ -193,3 +193,34 @@ class SyncTests(TestCase):
         ):
             with self.subTest(page=page):
                 self.assertEqual(self.client.get(page).status_code, 200)
+
+
+class ConnectionSettingsTests(TestCase):
+    """Settings are found by the source's name. When none are, the message says where they belong."""
+    AD = {'server_uri': 'ldaps://dc01.example.com', 'base_dn': 'DC=example,DC=com'}
+
+    def problem(self, reviews, name='Directory', **other):
+        source = Source.objects.get_or_create(name=name, kind='ad')[0]
+        with override_settings(PLUGINS_CONFIG={'netbox_reviews': {'sources': {}, **reviews}, **other}):
+            return ' '.join(connector_for(source).problems())
+
+    def test_settings_found(self):
+        self.assertNotIn('connection settings', self.problem({'sources': {'Directory': self.AD}}))
+        # AD Group Review's settings, until they are moved.
+        self.assertNotIn('connection settings', self.problem({}, 'Active Directory', netbox_group_review=self.AD))
+
+    def test_settings_missing(self):
+        self.assertIn("['sources']['Directory']", self.problem({}))
+        # The old plugin is installed, but its settings were removed: only blank defaults are left.
+        self.assertIn("['sources']['Active Directory']",
+                      self.problem({}, 'Active Directory', netbox_group_review={'server_uri': '', 'base_dn': ''}))
+        self.assertIn('only used for a source named', self.problem({}, netbox_group_review=self.AD))
+
+    def test_wrong_key_or_format(self):
+        self.assertIn('match no source: directory.', self.problem({'sources': {'directory': self.AD}}))
+        self.assertIn('is ignored', self.problem({'sources': self.AD}))
+
+    def test_failed_sync_records_the_same_message(self):
+        source = Source.objects.create(name='Directory', kind='ad')
+        sync_source(source)
+        self.assertIn("['sources']['Directory']", source.last_error)

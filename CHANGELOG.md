@@ -83,6 +83,8 @@ Fixed:
 - An object matching a filter in several ways was counted several times.
 - The Reviews column of the policy list showed an internal name.
 - Text starting with `=`, `+`, `-` or `@` was exported as a formula.
+- A source without connection settings now shows where to add them and which
+  settings match no source, instead of only "server_uri is not set".
 - A wrong address on Mark Reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
 - A new policy kept one review per object after picking an object type,
