@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.contenttypes.models import ContentType
+from django.template.defaultfilters import filesizeformat
 from django.utils import timezone
 from django.utils.crypto import get_random_string
 from django.utils.translation import gettext_lazy as _
@@ -33,6 +34,7 @@ from .filters import reviewable_types
 from .form_sections import FoldedFieldSet, FoldedFormMixin
 from .models import DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source
 from .models.reviews import BUNDLE_ALL, BUNDLE_OBJECT
+from .proof import CONTENT_TYPES, check_file, max_size
 from .reports import visible
 from .sources.config import missing_settings
 
@@ -165,6 +167,36 @@ class DayListField(TextListField):
         return days
 
 
+class ProofInput(forms.FileInput):
+    allow_multiple_selected = True
+
+    def value_from_datadict(self, data, files, name):
+        return files.getlist(name) if hasattr(files, 'getlist') else files.get(name)
+
+
+class ProofField(forms.FileField):
+    """One or more documents or screenshots."""
+    widget = ProofInput
+
+    def __init__(self, **kwargs):
+        super().__init__(**{'label': _('Proof'), **kwargs})
+        self.widget.attrs['accept'] = ','.join(CONTENT_TYPES)
+        self.help_text = self.help_text or _(
+            'Documents or screenshots that show what was checked. You can select several files. The maximum size '
+            'of a file is {size}.'
+        ).format(size=filesizeformat(max_size()))
+
+    def clean(self, data, initial=None):
+        if not data:
+            if self.required:
+                raise forms.ValidationError(_('Add a document or screenshot.'))
+            return []
+        uploads = [super(ProofField, self).clean(upload, initial) for upload in data]
+        for upload in uploads:
+            check_file(upload)
+        return uploads
+
+
 #
 # Review policies
 #
@@ -192,7 +224,8 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
     )
     reminder_days = DayListField(
         label=_('Reminders (days before due)'), required=False, initial='14, 7, 3, 2, 1',
-        help_text=_('The reviewers receive a reminder on each of these days if objects still need a decision.'),
+        help_text=_('The reviewers receive a reminder on each of these days if objects still need a decision or '
+                    'required proof is missing.'),
     )
     columns = TextListField(
         label=_('Columns'), required=False,
@@ -213,7 +246,7 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
     fieldsets = (
         FieldSet('name', 'object_type', 'filter', 'bundle_by', name=_('Policy')),
         FieldSet('interval_days', 'first_review_due', name=_('Schedule')),
-        FieldSet('reviewer_group', 'checklist', name=_('Review')),
+        FieldSet('reviewer_group', 'checklist', 'require_proof', name=_('Review')),
         FoldedFieldSet(
             'description', 'control_reference', 'enabled', 'columns', 'instructions', 'tags',
             name=_('Additional Information'),
@@ -230,8 +263,8 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
         fields = (
             'name', 'description', 'control_reference', 'enabled', 'object_type', 'filter', 'bundle_by', 'columns',
             'interval_days', 'review_days', 'first_review_due', 'due_soon_days', 'reminder_days', 'reviewer_group',
-            'escalation_group', 'allow_bulk_approve', 'block_self_review', 'checklist', 'instructions',
-            'follow_up_days', 'retired_statuses', 'tags',
+            'escalation_group', 'allow_bulk_approve', 'block_self_review', 'checklist', 'require_proof',
+            'instructions', 'follow_up_days', 'retired_statuses', 'tags',
         )
         widgets = {'first_review_due': DatePicker()}
         labels = {'allow_bulk_approve': BULK_LABEL}
@@ -324,10 +357,11 @@ class ReviewPolicyBulkEditForm(NetBoxModelBulkEditForm):
     )
     allow_bulk_approve = forms.NullBooleanField(required=False, label=BULK_LABEL,
                                                 widget=YES_NO)
+    require_proof = forms.NullBooleanField(required=False, label=_('Require proof'), widget=YES_NO)
 
     fieldsets = (FieldSet(
         'enabled', 'interval_days', 'review_days', 'due_soon_days', 'reviewer_group', 'escalation_group',
-        'allow_bulk_approve',
+        'allow_bulk_approve', 'require_proof',
     ),)
     nullable_fields = ('reviewer_group', 'escalation_group')
 
@@ -356,6 +390,18 @@ class ReviewEditForm(forms.Form):
     reviewer = DynamicModelChoiceField(queryset=User.objects.all(), required=False, label=_('Reviewer'))
     reviewer_group = DynamicModelChoiceField(queryset=Group.objects.all(), required=False, label=_('Reviewer group'))
     owner = DynamicModelChoiceField(queryset=Owner.objects.all(), required=False, label=_('Owner'))
+    require_proof = forms.BooleanField(
+        required=False, label=_('Require proof'),
+        help_text=_('The review cannot be completed until a document or screenshot is added as proof.'),
+    )
+
+    def __init__(self, review, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Whoever may edit the review may not waive what its policy asks for.
+        if review.require_proof and review.policy.require_proof:
+            self.fields['require_proof'].disabled = True
+            self.fields['require_proof'].help_text = _('Required by the review policy.')
+            self.initial['require_proof'] = True
 
 
 class ChecklistForm(forms.Form):
@@ -450,6 +496,21 @@ class CompleteReviewForm(forms.Form):
         widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Closing comment'),
         help_text=_('This comment is shown in the report. For example, describe what you agreed with the owner.'),
     )
+
+    def __init__(self, review, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if review.require_proof:
+            # Files added earlier count too.
+            fields = {'proof': ProofField(required=review.lacks_proof), **self.fields}
+            self.fields.clear()
+            self.fields.update(fields)
+
+
+class AddProofForm(forms.Form):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Made here, because its help text depends on the settings and the user's language.
+        self.fields['proof'] = ProofField()
 
 
 class CancelReviewForm(forms.Form):
@@ -558,6 +619,10 @@ class MarkReviewedForm(forms.Form):
         self.rows = []
         checklist = self.policy.checklist if self.policy else ()
         chosen = self['pk'].value() or []
+        if self.policy and self.policy.require_proof:
+            self.fields['proof'] = ProofField()
+            if len(chosen) > 1:
+                self.fields['proof'].help_text += ' ' + _('The files are added to the review of each object.')
         if checklist and len(chosen) > 1:
             self.rows = decision_rows(
                 checklist, visible(user, model).filter(pk__in=chosen), f'policy_{self.policy.pk}',

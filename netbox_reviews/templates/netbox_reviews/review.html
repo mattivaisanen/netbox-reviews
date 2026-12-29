@@ -64,6 +64,23 @@
         </div>
       </div>
     {% endif %}
+    {% if object.require_proof or proof %}
+      <div class="card">
+        <h2 class="card-header">
+          {% trans "Proof" %}
+          {% if can_decide %}
+            <div class="card-actions">
+              <a href="{% url 'plugins:netbox_reviews:review_add_proof' pk=object.pk %}" class="btn btn-ghost-primary btn-sm"><i class="mdi mdi-plus-thick" aria-hidden="true"></i> {% trans "Add Proof" %}</a>
+            </div>
+          {% endif %}
+        </h2>
+        {% if proof %}
+          {% include 'netbox_reviews/inc/proof_list.html' with can_remove=can_decide %}
+        {% else %}
+          <div class="card-body text-secondary">{% trans "None" %}{% if object.is_open %}. {% trans "Add a document or screenshot before you complete the review." %}{% endif %}</div>
+        {% endif %}
+      </div>
+    {% endif %}
     <div class="card">
       <h2 class="card-header">{% trans "Checklist" %}</h2>
       {% if object.checklist %}

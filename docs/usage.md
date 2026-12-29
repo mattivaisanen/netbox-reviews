@@ -20,6 +20,7 @@
 | Follow-up days | Days to close a follow-up, counted from when the decisions are submitted, before it is reported as late. |
 | Retired statuses | Object statuses that count as removed, closing a *Remove* follow-up. |
 | Checklist | Items answered *Pass*, *Fail* or *Not applicable* for each object. |
+| Require proof | A review cannot be completed until a document or screenshot is added. See [Proof](#proof). |
 | Instructions, control reference | Shown to reviewers and printed on reports. |
 
 ### Selecting objects
@@ -94,6 +95,24 @@ review is then completed, or *Follow-ups open* if something is left to do.
 The object's data is kept with the decision, without passwords and keys.
 It is shown to users who may view the object. The columns and the object's
 name are shown to everyone who may view the review.
+
+### Proof
+
+If a policy has **Require proof**, each of its reviews needs at least one
+document or screenshot before it can be completed. One file is enough for the
+whole review. Add it on the **Complete** page, or earlier with **Add Proof**
+on the review. For policies that review each object separately, **Mark
+Reviewed** asks for the file.
+
+- Accepted files: PDF, images (PNG, JPEG, GIF, WebP), Word, Excel, PowerPoint,
+  OpenDocument, text, CSV and email files.
+- A file can be removed until the decisions are submitted. Adding and removing
+  are recorded in the audit trail.
+- Everyone who may view the review can open its files. The report lists them
+  with their SHA-256 checksums.
+- The setting is copied when a review opens. To require proof for a review that
+  is already open, select **Require proof** under **Edit**. It cannot be turned
+  off there if the policy requires it.
 
 **Cancel Review** closes a review without completing it, for example when it
 was opened by mistake. **Reopen Review** continues a canceled review with

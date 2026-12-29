@@ -4,7 +4,7 @@
 {# A small form about one object (object): the pages below extend it. #}
 
 {% block content %}
-<form method="post" class="form-object-edit mt-3">
+<form method="post" class="form-object-edit mt-3"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}>
   {% csrf_token %}
   {% block intro %}{% endblock %}
   <div class="field-group my-3">
@@ -14,7 +14,7 @@
   </div>
   <div class="text-end my-3">
     <a href="{{ object.get_absolute_url }}" class="btn btn-outline-secondary">{% trans "Cancel" %}</a>
-    <button type="submit" class="btn btn-primary">{% block submit %}{% trans "Save" %}{% endblock %}</button>
+    <button type="submit" class="btn {% block submit_class %}btn-primary{% endblock %}">{% block submit %}{% trans "Save" %}{% endblock %}</button>
   </div>
 </form>
 {% endblock %}

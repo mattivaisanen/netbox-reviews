@@ -217,7 +217,7 @@ def next_due(policy, submitted_at, first_review_at=None):
 def open_review(policy, key, user=None, due_date=None, name=None, today=None):
     """
     Open a review of one bundle: copy each object's facts, the policy's
-    checklist and instructions, and the reviewers. Raises ValidationError
+    checklist, instructions and proof setting, and the reviewers. Raises ValidationError
     when the bundle is empty or already has an open review.
     """
     today = today or timezone.localdate()
@@ -245,6 +245,7 @@ def open_review(policy, key, user=None, due_date=None, name=None, today=None):
                 opened_by=actor,
                 checklist=list(policy.checklist),
                 instructions=policy.instructions,
+                require_proof=policy.require_proof,
                 reviewer=reviewer,
                 reviewer_group=group,
                 owner=owner,

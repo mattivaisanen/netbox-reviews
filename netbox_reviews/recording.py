@@ -7,6 +7,7 @@ everywhere:
   changed until the decisions are submitted; every change is an audit event.
 - complete_review(): submit the decisions. The review is completed at once,
   or when its last follow-up is closed.
+- add_proof(), remove_proof(): documents and screenshots of an open review.
 - cancel_review(): close a review without a result.
 - reopen_review(): continue a canceled review.
 - record_review(): "Mark Reviewed" under a one-object-per-review policy,
@@ -37,6 +38,7 @@ from .choices import (
     ScopeChoices,
 )
 from .models import DirectoryGroup, Review, ReviewEvent, ReviewItem
+from .proof import saved_files, store
 from .redact import without_secrets
 from .settings import get_setting
 from .status import can_decide, can_manage, is_self_review
@@ -186,10 +188,55 @@ def _complete_if_done(review, name):
     return True
 
 
-def complete_review(review, user, comment=''):
+def _lock_open(review):
+    """Lock the review until the transaction ends. An error if it is no longer open."""
+    if not Review.objects.select_for_update().get(pk=review.pk).is_open:
+        raise ValidationError(_('This review is already closed.'))
+
+
+def _store_proof(review, uploads, name, files):
+    """Save the files as proof of the review, with a line in the audit trail for each."""
+    added = [store(review, upload, name, files) for upload in uploads]
+    for proof in added:
+        _event(review, EventActionChoices.PROOF_ADDED, detail=proof.name, actor=name)
+    return added
+
+
+def _check_proof(review):
+    """An error if the review requires proof and has none."""
+    if review.lacks_proof:
+        raise ValidationError({'proof': _('This review requires proof. Add a document or screenshot.')})
+
+
+def _check_can_change_proof(review, user):
+    if not review.is_open:
+        raise ValidationError(_('This review is closed.'))
+    if not can_decide(user, review):
+        raise PermissionDenied(_('You are not a reviewer of this review.'))
+
+
+def add_proof(review, user, uploads):
+    """Add uploaded files to an open review. Returns the ReviewProof rows."""
+    _check_can_change_proof(review, user)
+    with saved_files() as files, transaction.atomic():
+        _lock_open(review)
+        return _store_proof(review, uploads, _name(user), files)
+
+
+def remove_proof(proof, user):
+    """Remove a file from an open review. The audit trail keeps its name."""
+    _check_can_change_proof(proof.review, user)
+    with transaction.atomic():
+        _lock_open(proof.review)
+        proof.delete()
+        _event(proof.review, EventActionChoices.PROOF_REMOVED, user, detail=proof.name)
+
+
+def complete_review(review, user, comment='', proof=()):
     """
     Submit a review once every object has a decision. Decisions are then
     final. The status becomes Completed, or Follow-ups open while there are any.
+    `proof` holds uploaded files to add first.
     """
     if not review.is_open:
         raise ValidationError(_('This review is already closed.'))
@@ -198,10 +245,11 @@ def complete_review(review, user, comment=''):
     pending = review.pending_items().count()
     if pending:
         raise ValidationError(_('Objects that still need a decision: {count}.').format(count=pending))
-    with transaction.atomic():
+    with saved_files() as files, transaction.atomic():
         # Follow-ups are closed under the same lock, so the last one is never missed.
-        if not Review.objects.select_for_update().get(pk=review.pk).is_open:
-            raise ValidationError(_('This review is already closed.'))
+        _lock_open(review)
+        _store_proof(review, proof, _name(user), files)
+        _check_proof(review)
         review.snapshot()
         review.closing_comment = (comment or '').strip()
         counts = review.counts()
@@ -315,15 +363,16 @@ def mark_scope(item, state):
     _event(item.review, EventActionChoices.SCOPE, item=item, actor='system', detail=f'{item.object_repr}: {label}')
 
 
-def record_review(policy, obj, user, decision, comment='', checks=()):
+def record_review(policy, obj, user, decision, comment='', checks=(), proof=()):
     """
     "Mark Reviewed" under a one-object-per-review policy: open a review of
     `obj`, decide and submit it, all at once. Who may review is checked
-    by the caller (status.can_review).
+    by the caller (status.can_review). `proof` holds uploaded files, or the
+    proof of another object marked reviewed at the same time.
     """
     from .bundles import facts_for, key_for
 
-    with transaction.atomic():
+    with saved_files() as files, transaction.atomic():
         review = Review.objects.create(
             policy=policy,
             name=f'{policy.name}: {obj}'[:200],
@@ -335,6 +384,7 @@ def record_review(policy, obj, user, decision, comment='', checks=()):
             opened_by=_name(user),
             checklist=list(policy.checklist),
             instructions=policy.instructions,
+            require_proof=policy.require_proof,
             reviewer_group=policy.reviewer_group,
         )
         item = ReviewItem.objects.create(
@@ -358,6 +408,8 @@ def record_review(policy, obj, user, decision, comment='', checks=()):
         if item.decided_by is not None:
             check_saved(user, 'change', item)
         _event(review, EventActionChoices.DECIDED, user, item, f'{item.object_repr}: {item.get_decision_display()}')
+        _store_proof(review, proof, item.decided_by_name, files)
+        _check_proof(review)
         _submit(review, item.decided_by_name, item.decided_at)
         _journal(item, obj, item.decided_by)
     return item

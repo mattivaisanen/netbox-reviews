@@ -35,7 +35,7 @@ class ReviewPolicyFilterSet(NetBoxModelFilterSet):
 
     class Meta:
         model = ReviewPolicy
-        fields = ('id', 'name', 'enabled', 'interval_days', 'control_reference', 'bundle_by')
+        fields = ('id', 'name', 'enabled', 'interval_days', 'control_reference', 'bundle_by', 'require_proof')
 
     def search(self, queryset, name, value):
         return _search(queryset, value, 'name', 'description', 'control_reference')

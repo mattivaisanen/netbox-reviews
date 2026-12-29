@@ -86,7 +86,7 @@ def _mark_reviewed(request):
     try:
         item = record_review(
             policy, obj, request.user, data.validated_data['decision'], data.validated_data['comment'],
-            checks=data.validated_data['checks'],
+            checks=data.validated_data['checks'], proof=data.validated_data['proof'],
         )
     except DjangoPermissionDenied as error:
         raise PermissionDenied(str(error))
@@ -103,7 +103,7 @@ class ReviewPolicyViewSet(NetBoxModelViewSet):
 
 
 class ReviewViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
-    queryset = Review.objects.select_related('policy', 'reviewer', 'reviewer_group', 'owner')
+    queryset = Review.objects.select_related('policy', 'reviewer', 'reviewer_group', 'owner').prefetch_related('proof')
     serializer_class = serializers.ReviewSerializer
     filterset_class = filtersets.ReviewFilterSet
     # Completing, canceling and reopening also depend on who the reviewers are,
@@ -128,8 +128,13 @@ class ReviewViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
 
     @action(detail=True, methods=['post'])
     def complete(self, request, pk):
-        """Submit the review (every object must have a decision). It is completed once no follow-up is open."""
-        return self._close(request, pk, lambda review, data: complete_review(review, request.user, data['comment']))
+        """
+        Submit the review: every object must have a decision, and proof must be added if required.
+        It is completed once no follow-up is open.
+        """
+        return self._close(request, pk, lambda review, data: complete_review(
+            review, request.user, data['comment'], proof=data['proof'],
+        ))
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk):

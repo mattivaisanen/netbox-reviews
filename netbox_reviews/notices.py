@@ -122,12 +122,12 @@ def review_completed(review):
 
 def review_notices(today=None):
     """Reminders on the policy's reminder days, and an overdue notice, for
-    open reviews with objects left to decide. Returns how many were sent."""
+    open reviews with objects left to decide or proof left to add. Returns how many were sent."""
     today = today or timezone.localdate()
     sent = 0
     reviews = Review.objects.filter(status=RoundStatusChoices.OPEN).select_related('policy', 'owner')
     for review in reviews:
-        if not review.pending_items().exists():
+        if not review.pending_items().exists() and not review.lacks_proof:
             continue
         days_left = (review.due_date - today).days
         if days_left < 0:
