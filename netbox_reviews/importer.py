@@ -67,6 +67,15 @@ def _rows(table, order='id'):
         return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
+def _next_id(model):
+    """Take the next ID of a model's table, for an object that must know its ID before it is saved."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            'SELECT nextval(pg_get_serial_sequence(%s, %s))', [model._meta.db_table, model._meta.pk.column],
+        )
+        return cursor.fetchone()[0]
+
+
 def _old_settings():
     from django.conf import settings
 
@@ -157,10 +166,12 @@ class Importer:
                 description='Copied from AD Group Review.', checklist=[], reminder_days=[14, 7, 3, 2, 1],
             )
             if not self.dry_run:
-                policy.save()
-                # Its members: those of every group put under it.
+                # The filter names the policy's own ID: the members of every group put under it.
+                # The ID is taken first, so that the policy is never saved without its filter,
+                # which would cover every membership.
+                policy.pk = _next_id(ReviewPolicy)
                 policy.filter = f'group_policy_id={policy.pk}&current=true'
-                policy.save()
+                policy.save(force_insert=True)
         self.policies[interval] = policy
         return policy
 
