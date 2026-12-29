@@ -251,6 +251,21 @@ def reviews_for(user, queryset=None):
     return queryset.filter(_review_q(user) | _nobody_q())
 
 
+def can_review_bundle(user, policy, reviewer, reviewer_group, owner):
+    """Will `user` be a reviewer of a review of `policy` that opens with these reviewers? Same rules
+    as reviews_for."""
+    if not user.has_perm(DECIDE_PERM):
+        return False
+    group_ids = {group.pk for group in (reviewer_group, policy.reviewer_group) if group is not None}
+    if user.is_superuser or not (reviewer or group_ids or owner):
+        return True
+    return (
+        reviewer == user
+        or user.groups.filter(pk__in=group_ids).exists()
+        or (owner is not None and _owners_of(user).filter(pk=owner.pk).exists())
+    )
+
+
 def _account_name(name):
     """'DOMAIN\\user' and 'user@domain' both give 'user', lowercase."""
     return (name or '').split('\\')[-1].split('@')[0].lower()

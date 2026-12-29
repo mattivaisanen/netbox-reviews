@@ -47,6 +47,11 @@ AD_DEFAULTS = {
 
 DEFAULTS = {'ad': AD_DEFAULTS}
 
+INVALID_SOURCES = (
+    "PLUGINS_CONFIG['netbox_reviews']['sources'] is ignored, because it is not a dictionary with one "
+    'dictionary of settings per source. See docs/configuration.md.'
+)
+
 
 def _legacy():
     """AD Group Review's settings, or {} without a server: while installed, it fills in blank defaults."""
@@ -65,14 +70,31 @@ def source_settings(source):
     return dict(defaults), False
 
 
-def missing_settings(source):
-    """Why no connection settings were found for the source and where to add them. '' if some were found."""
+def unused_settings():
+    """Keys under `sources` that match no source, for example after a source was renamed."""
     # Imported here: models/directory.py is loaded after this package.
     from ..models import Source
 
+    names = set(Source.objects.values_list('name', flat=True))
+    return sorted(str(name) for name in get_setting('sources') if name not in names)
+
+
+def settings_problems():
+    """Problems with `sources` as a whole, for the Sources page. They exist also when there is no source yet."""
     if not is_valid('sources'):
-        return ("PLUGINS_CONFIG['netbox_reviews']['sources'] is ignored, because it is not a dictionary with one "
-                'dictionary of settings per source. See docs/configuration.md.')
+        return [INVALID_SOURCES]
+    return [
+        f"The connection settings for '{name}' in configuration.py are not used, because no source has that name. "
+        f'Add a source named {name}, or change the key to the exact name of an existing source and restart '
+        'NetBox and its worker.'
+        for name in unused_settings()
+    ]
+
+
+def missing_settings(source):
+    """Why no connection settings were found for the source and where to add them. '' if some were found."""
+    if not is_valid('sources'):
+        return INVALID_SOURCES
     configured = get_setting('sources')
     if source.name in configured or source_settings(source)[1]:
         return ''
@@ -80,8 +102,7 @@ def missing_settings(source):
             f"PLUGINS_CONFIG['netbox_reviews']['sources'][{source.name!r}], then restart NetBox and its worker.")
     # Most often a key that differs from the source's name. Keys of other
     # sources are left out: the user may not be allowed to see those sources.
-    names = set(Source.objects.values_list('name', flat=True))
-    if unused := sorted(str(name) for name in configured if name not in names):
+    if unused := unused_settings():
         text += f" Settings that match no source: {', '.join(unused)}. The key must be the exact name of the source."
     elif source.kind == 'ad' and _legacy():
         text += (" The settings under PLUGINS_CONFIG['netbox_group_review'] are only used for a source named "

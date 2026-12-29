@@ -65,6 +65,8 @@ can read what the plugin needs.
 
 The source's page lists missing or unsafe settings, such as an unencrypted
 connection. If it finds no settings at all, it shows the key it looked for.
+The Sources page also lists settings that match no source, for example after
+a source was renamed.
 
 ## Event Rules
 

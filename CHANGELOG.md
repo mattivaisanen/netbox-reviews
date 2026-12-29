@@ -56,6 +56,9 @@ Changed:
 - REST API: reviews have the status `follow_up`, `submitted_at` and
   `submitted_by`. `completed_at` is empty while follow-ups are open.
 - My Reviews also lists reviews that wait for follow-ups.
+- The dashboard widget lists open reviews, reviews with open follow-ups
+  and planned reviews with their dates, instead of counting objects. Days ahead, maximum number of reviews and
+  review policies can be set.
 - Existing reviews become completed one-object reviews, and existing
   policies keep reviewing one object at a time. Results *Confirmed* and
   *Issues found* are now *Approve* and *Issue found*.
@@ -96,9 +99,13 @@ Fixed:
 - The Reviews column of the policy list showed an internal name.
 - Text starting with `=`, `+`, `-` or `@` was exported as a formula.
 - A source without connection settings now shows where to add them and which
-  settings match no source, instead of only "server_uri is not set".
+  settings match no source, instead of only "server_uri is not set". The
+  Sources page shows this too, and the form warns before a source is renamed.
 - `import_group_review` saved each new policy first without its filter and
   then again with it. The policy is now saved once, with its filter.
+- `import_group_review` stored custom field data as text, so later changes to
+  the copied groups, accounts and memberships failed with an error. Upgrading
+  repairs data that is already copied.
 - A wrong address on Mark Reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
 - Editing and canceling a review now also check that the user is one of its

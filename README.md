@@ -23,7 +23,7 @@ tells the reviewers, who go through the list and decide about each item.
   for email and webhooks through Event Rules.
 - **Reports** for auditors: printable, CSV, Excel, or everything from a
   period in one ZIP.
-- **REST API** and a dashboard widget.
+- **REST API** and a dashboard widget with open and planned reviews.
 
 Each decision is also written to the object's journal. The plugin never
 changes the objects under review.
