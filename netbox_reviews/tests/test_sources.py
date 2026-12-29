@@ -220,6 +220,22 @@ class ConnectionSettingsTests(TestCase):
         self.assertIn('match no source: directory.', self.problem({'sources': {'directory': self.AD}}))
         self.assertIn('is ignored', self.problem({'sources': self.AD}))
 
+    def test_renamed_source_is_visible_on_the_pages(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='pw'))
+        source = Source.objects.create(name='Directory', kind='ad')
+        edit = reverse('plugins:netbox_reviews:source_edit', args=[source.pk])
+        sources = reverse('plugins:netbox_reviews:source_list')
+        with override_settings(PLUGINS_CONFIG={'netbox_reviews': {'sources': {'Directory': self.AD}}}):
+            self.assertContains(self.client.get(edit), 'are found by this name')
+            self.assertNotContains(self.client.get(sources), 'connection settings')
+            Source.objects.filter(pk=source.pk).update(name='Renamed')
+            response = self.client.get(sources)
+            self.assertContains(response, 'no source has that name')
+            self.assertContains(response, 'Sources without connection settings')
+            # Also when there is no source at all.
+            source.delete()
+            self.assertContains(self.client.get(sources), 'no source has that name')
+
     def test_failed_sync_records_the_same_message(self):
         source = Source.objects.create(name='Directory', kind='ad')
         sync_source(source)

@@ -32,6 +32,7 @@ from .form_sections import FoldedFieldSet, FoldedFormMixin
 from .models import DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source
 from .models.reviews import BUNDLE_ALL, BUNDLE_OBJECT
 from .reports import visible
+from .sources.config import missing_settings
 
 YES_NO = forms.Select(choices=(('', '---------'), ('true', _('Yes')), ('false', _('No'))))
 
@@ -515,6 +516,15 @@ class SourceForm(NetBoxModelForm):
     class Meta:
         model = Source
         fields = ('name', 'kind', 'description', 'enabled', 'sync_interval', 'comments', 'tags')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Settings are found by name, so a rename alone disconnects the source.
+        if self.instance.pk and not missing_settings(self.instance):
+            self.fields['name'].help_text = _(
+                'The connection settings in configuration.py are found by this name. If you change it, change the '
+                'key there too and restart NetBox and its worker. Otherwise the source can no longer be synced.'
+            )
 
 
 class SourceFilterForm(NetBoxModelFilterSetForm):
