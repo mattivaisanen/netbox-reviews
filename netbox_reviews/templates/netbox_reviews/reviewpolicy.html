@@ -24,7 +24,7 @@
         <tr><th scope="row">{% trans "Control reference" %}</th><td>{{ object.control_reference|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Enabled" %}</th><td>{% checkmark object.enabled %}</td></tr>
         <tr><th scope="row">{% trans "Object type" %}</th><td>{{ object.object_type.name|bettertitle }}</td></tr>
-        <tr><th scope="row">{% trans "Filter" %}</th><td>{% if object.filter %}<code>{{ object.filter }}</code>{% else %}<span class="text-secondary">{% trans "All objects of the type" %}</span>{% endif %}</td></tr>
+        <tr><th scope="row">{% trans "Objects" %}</th><td>{% if filter_rows or filter_rest %}{% include 'netbox_reviews/inc/filter_lines.html' %}{% else %}<span class="text-secondary">{% trans "All objects of the type" %}</span>{% endif %}</td></tr>
         <tr><th scope="row">{% trans "One review per" %}</th><td>{{ object.get_bundle_by_display }}</td></tr>
         <tr><th scope="row">{% trans "Interval" %}</th><td>{% blocktrans with days=object.interval_days %}{{ days }} days{% endblocktrans %}</td></tr>
         {% if not object.per_object %}<tr><th scope="row">{% trans "Time to review" %}</th><td>{% blocktrans with days=object.review_days %}{{ days }} days{% endblocktrans %}</td></tr>{% endif %}

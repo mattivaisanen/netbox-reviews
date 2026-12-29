@@ -41,6 +41,9 @@ New:
 - *Corrected*, *Issue found* and *Remove* can be saved for several selected
   objects of a review, with one comment, when the policy allows deciding
   several at once.
+- The objects of a policy are selected with *Include* and *Exclude* rows
+  instead of a typed filter, with a live count of the result. Existing
+  filters are shown as rows and select the same objects as before.
 - `sync_timeout` setting, and `manage.py` commands warn about wrong values
   in `configuration.py`.
 - Optional extras `ad` (python-ldap) and `excel` (openpyxl).

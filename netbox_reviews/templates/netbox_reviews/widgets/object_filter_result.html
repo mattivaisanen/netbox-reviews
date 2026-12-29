@@ -1,0 +1,35 @@
+{% load helpers %}
+{% load i18n %}
+{# What the policy form's rows cover (FilterResultView). #}
+<div class="card mb-0">
+  <div class="card-header">
+    <h3 class="card-title">{% trans "Result" %}</h3>
+    {% if not error %}
+      <div class="card-actions">
+        <span class="badge text-bg-{% if count %}primary{% else %}orange{% endif %}">{{ count }} {% if count == 1 %}{{ model|meta:"verbose_name" }}{% else %}{{ model|meta:"verbose_name_plural" }}{% endif %}</span>
+      </div>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    {% if filter_rows or filter_rest %}
+      {% include 'netbox_reviews/inc/filter_lines.html' %}
+    {% elif not incomplete %}
+      <span class="text-secondary">{% trans "All objects of the type are reviewed. Add a row to select only some of them." %}</span>
+    {% endif %}
+    {% for row in incomplete %}
+      <div class="text-secondary py-1">{% blocktrans with field=row.condition.label %}Select a value for {{ field }}.{% endblocktrans %}</div>
+    {% endfor %}
+    {% if error %}<div class="text-danger" role="alert">{{ error }}</div>{% endif %}
+    {% if not error and not count %}
+      <div class="text-secondary pt-1">{% trans "No objects match now. Objects that match later are included automatically." %}</div>
+    {% endif %}
+  </div>
+  {% if objects %}
+    <div class="card-body border-top d-flex flex-wrap gap-1">
+      {% for object in objects %}
+        <a href="{{ object.get_absolute_url }}" class="badge border text-reset fw-normal" target="_blank">{{ object }}</a>
+      {% endfor %}
+      {% if more %}<span class="badge text-secondary fw-normal">{% blocktrans %}and {{ more }} more{% endblocktrans %}</span>{% endif %}
+    </div>
+  {% endif %}
+</div>

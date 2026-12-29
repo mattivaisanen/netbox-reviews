@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
+from django.utils.crypto import get_random_string
 from django.utils.translation import gettext_lazy as _
 
 from netbox.forms import NetBoxModelBulkEditForm, NetBoxModelFilterSetForm, NetBoxModelForm
@@ -16,6 +17,7 @@ from utilities.forms.fields import (
 from utilities.forms.rendering import FieldSet
 from utilities.forms.widgets import DatePicker, DateTimePicker, HTMXSelect
 
+from . import conditions
 from .bundles import bundle_choices, default_bundle_by, reviews_each_group
 from .choices import (
     AccountTypeChoices,
@@ -74,6 +76,70 @@ class ChecklistField(forms.Field):
         return [item.strip() for item in value or () if item and item.strip()]
 
 
+class ObjectFilterWidget(forms.Widget):
+    """
+    A policy's filter as rows of "include or exclude, a field, its values"
+    with a live result, the way a calendar event's objects are selected
+    (templates/netbox_reviews/widgets/object_filter.html). Its value is the
+    filter as text. The form sets `model` and `user`.
+    """
+    template_name = 'netbox_reviews/widgets/object_filter.html'
+    model = None
+    user = None
+    #: Rows sent without a value. They are shown again, and the form asks for the value.
+    incomplete = ()
+    #: The rows were made for another object type than the one sent.
+    outdated = False
+
+    def value_from_datadict(self, data, files, name):
+        text = conditions.last_value(data, name)
+        made_for = conditions.sent_type(data)
+        if self.model is None or made_for is None:
+            return text
+        if made_for != str(ContentType.objects.get_for_model(self.model).pk):
+            self.outdated = True
+            return text
+        rows = conditions.sent_rows(self.model, data)
+        self.incomplete = [row for row in rows if not row.values]
+        return conditions.join(rows, text)
+
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        if self.model is None:
+            return context
+        rows, rest = conditions.split(self.model, value, self.user)
+        available = conditions.conditions_for(self.model)
+        context.update({
+            'model': self.model, 'object_type': ContentType.objects.get_for_model(self.model),
+            'rows': [filter_row(self.model, available, row.mode, row.condition, row.values, self.user)
+                     for row in [*rows, *self.incomplete]],
+            'rest': rest,
+        })
+        return context
+
+
+def filter_row(model, available, mode, condition=None, values=(), user=None):
+    """What widgets/object_filter_row.html needs to draw one row. `available` is conditions_for(model)."""
+    if condition is not None and not condition.param(mode):
+        condition = None
+    value_field = None
+    if condition is not None:
+        name = conditions.value_name(mode, condition.name)
+        field = condition.form_field(user)
+        field.widget.attrs['aria-label'] = condition.label
+        # An ID of its own for every row, because two rows can have the same field.
+        form = forms.Form(auto_id=f'id_{get_random_string(8)}_%s', initial={
+            name: list(values) if condition.multiple and condition.kind != conditions.TEXT else ''.join(values[:1]),
+        })
+        form.fields[name] = field
+        value_field = form[name]
+    return {
+        'mode': mode, 'condition': condition, 'value_field': value_field,
+        'menu': conditions.menu(available, mode),
+        'object_type': ContentType.objects.get_for_model(model),
+    }
+
+
 class TextListField(forms.CharField):
     """A list of texts typed with commas between them: "status, site, owner"."""
 
@@ -108,6 +174,11 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
         queryset=ContentType.objects.none(), label=_('Object type'),
         # Re-draws the form, so "One review per" lists this type's fields.
         widget=HTMXSelect(),
+    )
+    filter = forms.CharField(
+        label=_('Objects'), required=False, max_length=1000, widget=ObjectFilterWidget(),
+        error_messages={'max_length': _('Too many values are selected. Select a tag, role or other field that the '
+                                        'objects have in common instead.')},
     )
     bundle_by = forms.ChoiceField(
         label=_('One review per'), required=False,
@@ -173,6 +244,7 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
         super().__init__(*args, **kwargs)
         self.fields['object_type'].queryset = reviewable_types()
         model = self._chosen_model()
+        self._setup_filter(model)
         if model is None:
             self.fields['bundle_by'].choices = [
                 (BUNDLE_OBJECT, _('Object (each object separately)')), (BUNDLE_ALL, _('Policy (all objects together)')),
@@ -188,6 +260,31 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
             picked = (kwargs.get('initial') or {}).get('bundle_by')
             if picked not in dict(self.fields['bundle_by'].choices):
                 self.initial['bundle_by'] = default_bundle_by(model)
+
+    def _setup_filter(self, model):
+        """Give the Objects field what it needs to show the filter as rows."""
+        widget = self.fields['filter'].widget
+        # Set by the edit view. Rows show only what this user may view.
+        widget.model, widget.user = model, getattr(self.instance, '_editor', None)
+        if not self.is_bound and conditions.sent_type(self.initial) is not None:
+            # Redrawn after the object type was changed: read the rows as they were sent.
+            self.initial['filter'] = widget.value_from_datadict(self.initial, None, 'filter')
+
+    def clean_filter(self):
+        value, widget = self.cleaned_data['filter'], self.fields['filter'].widget
+        if widget.outdated:
+            raise forms.ValidationError(_('The object type was changed. Check the objects and save again.'))
+        if widget.incomplete:
+            raise forms.ValidationError(_('Select a value for {fields}, or remove the row.').format(
+                fields=', '.join(row.condition.label for row in widget.incomplete),
+            ))
+        # Saving a policy for another reason does not rewrite its filter, even
+        # where the rows would write the same filter in another way.
+        saved = self.instance.filter
+        if widget.model and saved and self.instance.object_type.model_class() is widget.model \
+                and conditions.same_filter(widget.model, value, saved, widget.user):
+            return saved
+        return value
 
     def _chosen_model(self):
         """The model of the object type picked in the form (or saved on the policy)."""
@@ -697,11 +794,14 @@ class DirectoryMembershipFilterForm(NetBoxModelFilterSetForm):
     model = DirectoryMembership
     fieldsets = (
         FieldSet('q', 'filter_id', 'tag'),
-        FieldSet('source_id', 'group_id', 'account_type', 'current', name=_('Membership')),
+        FieldSet('source_id', 'group_id', 'group_policy_id', 'account_type', 'current', name=_('Membership')),
     )
     source_id = DynamicModelMultipleChoiceField(queryset=Source.objects.all(), required=False, label=_('Source'))
     group_id = DynamicModelMultipleChoiceField(queryset=DirectoryGroup.objects.all(), required=False,
                                                label=_('Group'))
+    group_policy_id = DynamicModelMultipleChoiceField(
+        queryset=ReviewPolicy.objects.all(), required=False, label=_('Review policy of the group'),
+    )
     account_type = forms.MultipleChoiceField(choices=AccountTypeChoices, required=False, label=_('Type'))
     current = forms.NullBooleanField(required=False, label=_('Current'), widget=YES_NO)
     tag = TagFilterField(model)

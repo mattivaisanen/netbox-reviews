@@ -7,7 +7,7 @@
 | Field | Meaning |
 |---|---|
 | Object type | What is reviewed: any NetBox or plugin model, or this plugin's directory memberships for access reviews. |
-| Filter | Which objects, as a NetBox list filter: filter the object list and copy the part of the address after `?`. Empty: all. |
+| Objects | Which objects of the type are reviewed. See [Selecting objects](#selecting-objects). Without rows: all. |
 | One review per | How objects are grouped into reviews: *Owner* (the default where the type has one), another relation such as site or tenant, *Policy* (all objects in one review), or *Object* (each object reviewed on its own, as in 0.1). |
 | Interval | The number of days between reviews. |
 | Days to review | How many days before the due date a review opens. |
@@ -22,8 +22,32 @@
 | Checklist | Items answered *Pass*, *Fail* or *Not applicable* for each object. |
 | Instructions, control reference | Shown to reviewers and printed on reports. |
 
-If a filter stops working, for example because the site it names got a new
-slug, the policy covers nothing. Its page, Review status and Audit summary
+### Selecting objects
+
+Press **Add** and fill in a row: *Include* or *Exclude*, a field, and one or
+more values. The fields are those of the **Filters** tab of the object list,
+with custom fields, plus **Name contains** and the objects themselves under
+**Specific objects**.
+
+- Objects must match all *Include* rows. In one row, any of the values is
+  enough.
+- *Exclude* rows leave objects out.
+- Values that contain others, such as regions and roles, include what is
+  under them.
+
+**Result** shows how many objects the rows select now, and the first 30. New
+objects that match later are included automatically.
+
+Conditions that the rows do not offer, such as "name starts with", go in
+**Filter from an object list**: filter the object list in NetBox and copy
+the part of the address after `?`. It applies together with the rows. Parts of
+a saved filter that rows cannot show, for example because an object was
+deleted, also stay there.
+
+The REST API field `filter` is still the filter as text.
+
+If a filter stops working, for example because the site it names was
+deleted, the policy covers nothing. Its page, Review status and Audit summary
 then say so, and the reviewer and escalation groups are told every day.
 
 ## Who reviews
