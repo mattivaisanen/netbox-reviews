@@ -99,6 +99,9 @@ Fixed:
   settings match no source, instead of only "server_uri is not set".
 - `import_group_review` saved each new policy first without its filter and
   then again with it. The policy is now saved once, with its filter.
+- `import_group_review` stored custom field data as text, so later changes to
+  the copied groups, accounts and memberships failed with an error. Upgrading
+  repairs data that is already copied.
 - A wrong address on Mark Reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
 - Editing and canceling a review now also check that the user is one of its
