@@ -39,7 +39,7 @@ class ReviewPolicyTable(NetBoxTable):
     reviewer_group = tables.Column(linkify=True)
     escalation_group = tables.Column(linkify=True)
     enabled = columns.BooleanColumn()
-    allow_bulk_approve = columns.BooleanColumn(verbose_name=_('Approve several at once'))
+    allow_bulk_approve = columns.BooleanColumn(verbose_name=_('Decide several at once'))
     # Counted as review_count: "reviews" on the model is the relation itself. The column keeps its
     # name, so saved table settings still show it.
     reviews = columns.LinkedCountColumn(

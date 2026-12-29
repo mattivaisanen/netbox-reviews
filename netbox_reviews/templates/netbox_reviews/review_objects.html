@@ -25,7 +25,7 @@
       <table class="table table-hover align-middle">
         <thead>
           <tr>
-            {% if bulk_approve %}<th><input type="checkbox" class="form-check-input" aria-label="{% trans 'Select all' %}" onclick="document.querySelectorAll('input[name=pk]').forEach(box => box.checked = this.checked)"></th>{% endif %}
+            {% if can_bulk_decide %}<th><input type="checkbox" class="form-check-input" aria-label="{% trans 'Select all' %}" onclick="document.querySelectorAll('input[name=pk]').forEach(box => box.checked = this.checked)"></th>{% endif %}
             <th>{% trans "Object" %}</th>
             {% for label in fact_labels %}<th>{{ label }}</th>{% endfor %}
             <th>{% trans "Checklist" %}</th>
@@ -38,7 +38,7 @@
         <tbody>
           {% for item in page.object_list %}
             <tr>
-              {% if bulk_approve %}
+              {% if can_bulk_decide %}
                 <td>{% if item.scope_state != 'deleted' %}<input type="checkbox" class="form-check-input" name="pk" value="{{ item.pk }}" aria-label="{{ item.object_repr }}">{% endif %}</td>
               {% endif %}
               <td>
@@ -62,15 +62,21 @@
         </tbody>
       </table>
     </div>
-    {% if bulk_approve %}
-      <div class="card-footer d-flex justify-content-between align-items-center">
-        {% if object.checklist %}
-          <span class="small text-secondary">{% trans "Open the checklist with one row for each selected object." %}</span>
-          <button type="submit" class="btn btn-primary"><i class="mdi mdi-clipboard-check-outline" aria-hidden="true"></i> {% trans "Review Selected" %}</button>
-        {% else %}
-          <span></span>
-          <button type="submit" class="btn btn-green"><i class="mdi mdi-check-all" aria-hidden="true"></i> {% trans "Approve Selected" %}</button>
-        {% endif %}
+    {% if can_bulk_decide %}
+      <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="small text-secondary">{% trans "Decision for the selected objects" %}</span>
+        <div class="btn-list">
+          {# The colors are those of the same decisions on the page of a single object. #}
+          {% url 'plugins:netbox_reviews:review_bulk_decide' pk=object.pk as url %}
+          <button type="submit" formaction="{{ url }}" name="decision" value="corrected" class="btn btn-outline-primary">{% trans "Corrected" %}</button>
+          <button type="submit" formaction="{{ url }}" name="decision" value="issue" class="btn btn-outline-warning">{% trans "Issue found" %}</button>
+          <button type="submit" formaction="{{ url }}" name="decision" value="remove" class="btn btn-outline-danger">{% trans "Remove" %}</button>
+          {% if object.checklist %}
+            <button type="submit" class="btn btn-primary" title="{% trans 'Open the checklist with one row for each selected object.' %}"><i class="mdi mdi-clipboard-check-outline" aria-hidden="true"></i> {% trans "Review Selected" %}</button>
+          {% else %}
+            <button type="submit" class="btn btn-green"><i class="mdi mdi-check-all" aria-hidden="true"></i> {% trans "Approve Selected" %}</button>
+          {% endif %}
+        </div>
       </div>
     {% endif %}
   </div>

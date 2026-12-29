@@ -15,7 +15,7 @@
 | Reminders | Days before the due date when reviewers get a reminder (`14, 7, 3, 2, 1`). |
 | Reviewer group | Who reviews when the bundle has no reviewer of its own. |
 | Escalation group | Told when a review is overdue or completed. |
-| Approve several at once | Allows deciding several objects of a review at once. With a checklist, each object still gets its own answers. |
+| Decide several at once | Allows deciding several objects of a review at once. With a checklist, each object still gets its own answers. |
 | Block self-review | A reviewer cannot decide about their own account or object. |
 | Follow-up days | Days to close a follow-up, counted from when the decisions are submitted, before it is reported as late. |
 | Retired statuses | Object statuses that count as removed, closing a *Remove* follow-up. |
@@ -42,7 +42,7 @@ added later are shown with an **Add them** button. Tabs:
 | Tab | Shows |
 |---|---|
 | Review | Summary, progress, due date, reviewers. |
-| Objects | Every object with its decision. Tick rows to approve them together, or to answer their checklists in one table. |
+| Objects | Every object with its decision. Select rows to decide them together. |
 | Audit trail | Every step: opened, decided, changed, submitted, completed, with who and when. |
 | Report | The report as it will be printed. |
 
@@ -55,6 +55,13 @@ the checklist, pick a decision and press **Submit and Next**:
 | Corrected | Was wrong and has been fixed. Needs a comment. |
 | Issue found | Wrong, still open. Opens a follow-up. Needs a comment. |
 | Remove | Should not exist. Opens a follow-up. Needs a comment. |
+
+If the policy allows it, several objects can be decided together on the
+**Objects** tab. *Corrected*, *Issue found* and *Remove* ask for one comment,
+which is saved on every selected object. If there is a checklist, it is
+answered for each object on the same page. Each object gets its own
+follow-up and its own line in the audit trail, as if it had been decided on
+its own page.
 
 A decision can be changed until the decisions are submitted; the change is
 recorded. When every object is decided, **Complete** submits them. The

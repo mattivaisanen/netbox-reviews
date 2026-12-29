@@ -7,7 +7,7 @@ from users.models import User
 
 from .. import reports
 from ..models import ReviewItem
-from .utils import make_policy, make_site
+from .utils import make_policy, make_site, make_user
 
 
 class PageTests(TestCase):
@@ -221,6 +221,50 @@ class ReviewFlowTests(TestCase):
             self.assertEqual(xlsx['Content-Type'], reports.XLSX_TYPE)
         pack = self.client.get(reverse('plugins:netbox_reviews:audit_summary') + '?export=pack')
         self.assertEqual(pack['Content-Type'], 'application/zip')
+
+    def test_bulk_decision_with_one_comment(self):
+        """Each selected object is saved as if it was decided on its own page."""
+        url = self.url('review_bulk_decide')
+        a, b, c = self.review.items.order_by('object_repr')
+        data = {'pk': [a.pk, b.pk], 'decision': 'remove'}
+        self.assertContains(self.client.post(url, data), 'Address correct')
+        # The comment and every checklist answer are required, and nothing is saved until all are given.
+        data.update({'_decide': '', f'item_{a.pk}-check_0': 'fail', f'item_{a.pk}-version': a.version,
+                     f'item_{b.pk}-version': b.version})
+        self.client.post(url, {**data, 'comment': 'Site closed'})
+        self.client.post(url, {**data, f'item_{b.pk}-check_0': 'na', 'comment': ' '})
+        self.assertFalse(self.review.items.exclude(decision='pending').exists())
+
+        data.update({f'item_{b.pk}-check_0': 'na', 'comment': 'Site closed'})
+        self.assertRedirects(self.client.post(url, data), self.url('review_objects'))
+        for item, answer in ((a, 'fail'), (b, 'na')):
+            item.refresh_from_db()
+            self.assertEqual((item.decision, item.comment, item.follow_up), ('remove', 'Site closed', 'open'))
+            self.assertEqual(item.checks[0]['result'], answer)
+            self.assertEqual(item.events.get().detail, f'{item.object_repr}: Remove (Site closed)')
+            self.assertEqual(item.object.journal_entries.count(), 1)
+        c.refresh_from_db()
+        self.assertEqual(c.decision, 'pending')
+
+        # A decision that another reviewer saved in the meantime is not replaced.
+        self.client.force_login(make_user('other'))
+        self.client.post(url, {**data, 'decision': 'corrected', 'comment': 'Fixed'})
+        a.refresh_from_db()
+        self.assertEqual(a.decision, 'remove')
+
+    def test_bulk_decision_needs_reviewer_and_policy_setting(self):
+        url = self.url('review_bulk_decide')
+        data = {'pk': [item.pk for item in self.review.items.all()], 'decision': 'issue'}
+        self.assertEqual(self.client.post(url, {**data, 'decision': 'approve'}).status_code, 404)
+        self.review.reviewer = self.user
+        self.review.save()
+        self.client.force_login(make_user('not-a-reviewer'))
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertNotContains(self.client.get(self.url('review_objects')), 'bulk-decide')
+        self.client.force_login(self.user)
+        self.policy.allow_bulk_approve = False
+        self.policy.save()
+        self.assertEqual(self.client.post(url, data).status_code, 403)
 
     def test_filter_bars(self):
         """The reports filter with the same two buttons, and Clear drops the filter."""

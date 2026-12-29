@@ -34,6 +34,8 @@ from .models.reviews import BUNDLE_ALL, BUNDLE_OBJECT
 from .reports import visible
 from .sources.config import missing_settings
 
+# The setting began with Approve only, and its field keeps that name.
+BULK_LABEL = _('Allow deciding several objects at once')
 YES_NO = forms.Select(choices=(('', '---------'), ('true', _('Yes')), ('false', _('No'))))
 
 
@@ -161,6 +163,11 @@ class ReviewPolicyForm(FoldedFormMixin, NetBoxModelForm):
             'follow_up_days', 'retired_statuses', 'tags',
         )
         widgets = {'first_review_due': DatePicker()}
+        labels = {'allow_bulk_approve': BULK_LABEL}
+        help_texts = {
+            'allow_bulk_approve': _('Reviewers can save one decision for all selected objects at the same time. '
+                                    'Checklist items are still answered for each object.'),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -218,7 +225,7 @@ class ReviewPolicyBulkEditForm(NetBoxModelBulkEditForm):
     escalation_group = DynamicModelChoiceField(
         queryset=Group.objects.all(), required=False, label=_('Escalation group'),
     )
-    allow_bulk_approve = forms.NullBooleanField(required=False, label=_('Allow approving several objects at once'),
+    allow_bulk_approve = forms.NullBooleanField(required=False, label=BULK_LABEL,
                                                 widget=YES_NO)
 
     fieldsets = (FieldSet(
@@ -254,16 +261,8 @@ class ReviewEditForm(forms.Form):
     owner = DynamicModelChoiceField(queryset=Owner.objects.all(), required=False, label=_('Owner'))
 
 
-class DecisionForm(forms.Form):
-    """One object's checklist answers and decision ("Submit and Next")."""
-    decision = forms.ChoiceField(
-        choices=[(value, label) for value, label in DecisionChoices if value != DecisionChoices.PENDING],
-        widget=forms.RadioSelect(attrs={'class': 'btn-check'}), label=_('Decision'),
-    )
-    comment = forms.CharField(
-        widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Comment'),
-        help_text=_('A comment is required for all decisions except Approve.'),
-    )
+class ChecklistForm(forms.Form):
+    """One object's checklist answers, and the version of the decision that the reviewer saw."""
     version = forms.CharField(widget=forms.HiddenInput(), required=False)
 
     def __init__(self, checklist, *args, **kwargs):
@@ -284,6 +283,18 @@ class DecisionForm(forms.Form):
     def check_answers(self):
         """The answers in checklist order, for recording.decide()."""
         return [self.cleaned_data[name] for name in self.check_names]
+
+
+class DecisionForm(ChecklistForm):
+    """One object's checklist answers and decision ("Submit and Next")."""
+    decision = forms.ChoiceField(
+        choices=[(value, label) for value, label in DecisionChoices if value != DecisionChoices.PENDING],
+        widget=forms.RadioSelect(attrs={'class': 'btn-check'}), label=_('Decision'),
+    )
+    comment = forms.CharField(
+        widget=forms.Textarea(attrs={'rows': 3}), required=False, label=_('Comment'),
+        help_text=_('A comment is required for all decisions except Approve.'),
+    )
 
     def clean(self):
         data = super().clean()
@@ -312,16 +323,29 @@ class DecisionRowForm(DecisionForm):
         )
 
 
-def decision_rows(checklist, objects, prefix, data=None, initial=None):
+def decision_rows(checklist, objects, prefix, data=None, initial=None, form_class=DecisionRowForm):
     """
-    A DecisionRowForm for each object, as (object, form) pairs. `initial`
+    A form for each object, as (object, form) pairs. `initial`
     gives a row's starting values. The field names carry `prefix` and the
     object's ID, so one object's answers are never taken for another's.
     """
     return [
-        (obj, DecisionRowForm(checklist, data, prefix=f'{prefix}_{obj.pk}', initial=initial(obj) if initial else None))
+        (obj, form_class(checklist, data, prefix=f'{prefix}_{obj.pk}', initial=initial(obj) if initial else None))
         for obj in objects
     ]
+
+
+class BulkDecisionForm(forms.Form):
+    """One decision and comment for all selected objects. Approve has its own button, without this form."""
+    decision = forms.ChoiceField(
+        choices=[(value, label) for value, label in DecisionChoices if value in DecisionChoices.NEEDS_COMMENT],
+        widget=forms.HiddenInput(),
+    )
+    comment = forms.CharField(
+        widget=forms.Textarea(attrs={'rows': 3}), label=_('Comment'),
+        help_text=_('Describe what was corrected, what the issue is, or why the objects should be removed. '
+                    'The comment is saved on every object below.'),
+    )
 
 
 class CompleteReviewForm(forms.Form):

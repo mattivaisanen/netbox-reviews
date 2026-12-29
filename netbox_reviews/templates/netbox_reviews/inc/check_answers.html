@@ -1,0 +1,9 @@
+{# The answer buttons of one checklist item (field) in a table row. #}
+{# position-relative keeps the hidden radio buttons inside a scrolling table. #}
+<div class="d-inline-flex gap-1 position-relative" role="group" aria-label="{{ field.label }}">
+  {% for radio in field %}
+    {{ radio.tag }}
+    <label class="btn btn-sm {% if radio.data.value == 'pass' %}btn-outline-success{% elif radio.data.value == 'fail' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+  {% endfor %}
+</div>
+{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
