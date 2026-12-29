@@ -43,9 +43,9 @@ class StatusTests(TestCase):
     def test_due_soon_and_overdue_after_old_review(self):
         policy = make_policy(interval_days=30)
         item = record_review(policy, self.site, self.user, DecisionChoices.APPROVE)
-        Review.objects.filter(pk=item.review_id).update(completed_at=timezone.now() - timedelta(days=20))
+        Review.objects.filter(pk=item.review_id).update(submitted_at=timezone.now() - timedelta(days=20))
         self.assertEqual(status_of(policy, self.site), ReviewStatusChoices.DUE_SOON)
-        Review.objects.filter(pk=item.review_id).update(completed_at=timezone.now() - timedelta(days=40))
+        Review.objects.filter(pk=item.review_id).update(submitted_at=timezone.now() - timedelta(days=40))
         self.assertEqual(status_of(policy, self.site), ReviewStatusChoices.OVERDUE)
 
     def test_filter_limits_objects(self):

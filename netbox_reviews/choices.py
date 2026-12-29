@@ -56,14 +56,20 @@ class ReviewStatusChoices(ChoiceSet):
 class RoundStatusChoices(ChoiceSet):
     """The state of a review (a round of objects reviewed together)."""
     OPEN = 'open'
+    # Every object is decided, but follow-ups are still open.
+    FOLLOW_UP = 'follow_up'
     COMPLETED = 'completed'
     CANCELLED = 'cancelled'
 
     CHOICES = (
         (OPEN, _('Open'), 'blue'),
+        (FOLLOW_UP, _('Follow-ups open'), 'orange'),
         (COMPLETED, _('Completed'), 'green'),
         (CANCELLED, _('Canceled'), 'gray'),
     )
+
+    #: The decisions are submitted and final: the objects count as reviewed.
+    SUBMITTED = (FOLLOW_UP, COMPLETED)
 
 
 class ScopeChoices(ChoiceSet):
@@ -99,9 +105,11 @@ class EventActionChoices(ChoiceSet):
     DECIDED = 'decided'
     CHANGED = 'changed'
     SCOPE = 'scope'
+    SUBMITTED = 'submitted'
     COMPLETED = 'completed'
     CANCELLED = 'cancelled'
     FOLLOW_UP_CLOSED = 'follow_up_closed'
+    STATUS_CHANGED = 'status_changed'
     REVIEWERS = 'reviewers'
     IMPORTED = 'imported'
 
@@ -111,9 +119,11 @@ class EventActionChoices(ChoiceSet):
         (DECIDED, _('Decided')),
         (CHANGED, _('Decision changed')),
         (SCOPE, _('Scope changed')),
+        (SUBMITTED, _('Decisions submitted')),
         (COMPLETED, _('Completed')),
         (CANCELLED, _('Canceled')),
         (FOLLOW_UP_CLOSED, _('Follow-up closed')),
+        (STATUS_CHANGED, _('Status changed')),
         (REVIEWERS, _('Reviewers changed')),
         (IMPORTED, _('Imported')),
     )

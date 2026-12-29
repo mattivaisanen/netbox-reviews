@@ -19,15 +19,20 @@ from .utils import PAGE_SIZE, require
 
 class MyReviewsView(ConditionalLoginRequiredMixin, View):
     """
-    What the user has to review: open reviews where they may decide, with
-    progress, then single objects due under one-object-per-review policies.
+    What the user has to review: open reviews where they may decide and
+    reviews that wait for follow-ups, with progress, then single objects due under one-object-per-review policies.
     """
 
     def get(self, request):
         require(request, 'netbox_reviews.view_reviewpolicy')
         reviews = with_progress(reviews_for(
-            request.user, Review.objects.restrict(request.user, 'view').filter(status=RoundStatusChoices.OPEN),
-        ).select_related('policy', 'reviewer', 'reviewer_group', 'owner')).order_by('due_date', 'pk')
+            request.user, Review.objects.restrict(request.user, 'view').filter(
+                status__in=(RoundStatusChoices.OPEN, RoundStatusChoices.FOLLOW_UP),
+            ),
+        ).select_related('policy', 'reviewer', 'reviewer_group', 'owner')).order_by(
+            # Reviews that still need decisions first ("open" sorts after "follow_up").
+            '-status', 'due_date', 'pk',
+        )
         table = tables.ReviewTable(reviews, exclude=('completed_at', 'completed_by'))
         table.configure(request)
 

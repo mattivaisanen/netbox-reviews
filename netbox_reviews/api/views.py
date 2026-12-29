@@ -128,7 +128,7 @@ class ReviewViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
 
     @action(detail=True, methods=['post'])
     def complete(self, request, pk):
-        """Complete the review (every object must have a decision)."""
+        """Submit the review (every object must have a decision). It is completed once no follow-up is open."""
         return self._close(request, pk, lambda review, data: complete_review(review, request.user, data['comment']))
 
     @action(detail=True, methods=['post'])

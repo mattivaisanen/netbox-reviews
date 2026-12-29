@@ -31,7 +31,8 @@ Give `user` when showing the result to someone: policies and reviews they
 may not view are left out.
 
 Version 3 added `open_review_id` and `open_review_for()`; `last_reviewed`
-is now when the last completed review holding the object was completed. Version 2
+is now when the decisions of the last review holding the object were
+submitted, even if follow-ups are still open. Version 2
 removed findings and exceptions. Check `API_VERSION` before calling
 anything.
 

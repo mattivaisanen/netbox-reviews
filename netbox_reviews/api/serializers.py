@@ -65,8 +65,8 @@ class ReviewSerializer(ValidatedModelSerializer):
         model = Review
         fields = (
             'id', 'url', 'display', 'name', 'policy', 'bundle_key', 'bundle_repr', 'status', 'due_date', 'data_as_of',
-            'opened_by', 'completed_at', 'completed_by', 'closing_comment', 'checklist', 'reviewer',
-            'reviewer_group', 'owner', 'imported_from', 'counts', 'created', 'last_updated',
+            'opened_by', 'submitted_at', 'submitted_by', 'completed_at', 'completed_by', 'closing_comment',
+            'checklist', 'reviewer', 'reviewer_group', 'owner', 'imported_from', 'counts', 'created', 'last_updated',
         )
         read_only_fields = fields
         brief_fields = ('id', 'url', 'display', 'name', 'status', 'due_date')

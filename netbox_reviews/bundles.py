@@ -193,17 +193,17 @@ def _first_review_at(policy, key):
 
 
 def due_date_for(policy, key, today=None):
-    """When the next review of a bundle is due: the last completed review
+    """When the next review of a bundle is due: the last submitted review
     plus the interval. Without one, the time set for the directory group plus
     the time to review, or else the policy's first review date."""
     last = Review.objects.filter(
-        policy=policy, bundle_key=key, status=RoundStatusChoices.COMPLETED,
-    ).order_by('-completed_at').first()
+        policy=policy, bundle_key=key, status__in=RoundStatusChoices.SUBMITTED,
+    ).order_by('-submitted_at').first()
     if last is None:
         if first := _first_review_at(policy, key):
             return timezone.localdate(first) + timedelta(days=policy.review_days)
         return policy.first_review_due
-    return timezone.localdate(last.completed_at) + policy.interval
+    return timezone.localdate(last.submitted_at) + policy.interval
 
 
 def open_review(policy, key, user=None, due_date=None, name=None, today=None):

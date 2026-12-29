@@ -17,7 +17,7 @@
 | Escalation group | Told when a review is overdue or completed. |
 | Approve several at once | Allows deciding several objects of a review at once. With a checklist, each object still gets its own answers. |
 | Block self-review | A reviewer cannot decide about their own account or object. |
-| Follow-up days | Days to close a follow-up before it is reported as late. |
+| Follow-up days | Days to close a follow-up, counted from when the decisions are submitted, before it is reported as late. |
 | Retired statuses | Object statuses that count as removed, closing a *Remove* follow-up. |
 | Checklist | Items answered *Pass*, *Fail* or *Not applicable* for each object. |
 | Instructions, control reference | Shown to reviewers and printed on reports. |
@@ -43,7 +43,7 @@ added later are shown with an **Add them** button. Tabs:
 |---|---|
 | Review | Summary, progress, due date, reviewers. |
 | Objects | Every object with its decision. Tick rows to approve them together, or to answer their checklists in one table. |
-| Audit trail | Every step: opened, decided, changed, completed, with who and when. |
+| Audit trail | Every step: opened, decided, changed, submitted, completed, with who and when. |
 | Report | The report as it will be printed. |
 
 **Continue** opens the next undecided object. On the object page, answer
@@ -56,8 +56,9 @@ the checklist, pick a decision and press **Submit and Next**:
 | Issue found | Wrong, still open. Opens a follow-up. Needs a comment. |
 | Remove | Should not exist. Opens a follow-up. Needs a comment. |
 
-A decision can be changed until the review is completed; the change is
-recorded. When every object is decided, **Complete** closes the review.
+A decision can be changed until the decisions are submitted; the change is
+recorded. When every object is decided, **Complete** submits them. The
+review is then completed, or *Follow-ups open* if something is left to do.
 The object's data is kept with the decision, without passwords and keys.
 It is shown to users who may view the object. The columns and the object's
 name are shown to everyone who may view the review.
@@ -69,6 +70,16 @@ An object deleted during the review is reported as *Deleted before the decision*
 *Issue found* and *Remove* stay open until closed with a note on the
 object page. A *Remove* closes by itself once the object is deleted, its
 status turns to a retired status, or a sync finds the membership removed.
+
+A review with open follow-ups is not completed. Its status is *Follow-ups
+open*, its decisions are final, and closing the last follow-up completes
+it. Until then:
+
+- The objects count as reviewed from the day the decisions were submitted.
+  "On time" and the next due date use that day as well.
+- Reminders about the review stop. The follow-up reminder is sent instead.
+- The next review opens on schedule, even if a follow-up is still open.
+- The report shows both dates: decisions submitted and completed.
 
 ## Access reviews
 

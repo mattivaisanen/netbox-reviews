@@ -256,6 +256,8 @@ class Importer:
                 bundle_type=self.types['directorygroup'], bundle_id=group.pk, bundle_repr=group.name,
                 status=row['status'], due_date=row['due_date'], data_as_of=row['data_as_of'] or row['created'],
                 opened_by=row['started_by'], completed_at=row['completed_at'], completed_by=row['completed_by'],
+                submitted_at=row['completed_at'] if row['status'] == 'completed' else None,
+                submitted_by=row['completed_by'] if row['status'] == 'completed' else '',
                 closing_comment=row['comments'], checklist=[], reviewer_id=row['reviewer_id'],
                 reviewer_group_id=row['reviewer_group_id'], imported_from=imported_from,
             )
@@ -271,6 +273,9 @@ class Importer:
                 self._item(review, group, item_row, memberships)
             if row['completed_at']:
                 self._event(review, row['completed_at'], row['completed_by'], 'Completed')
+            # A removal not seen in the directory yet keeps the review from being completed.
+            if review.status == 'completed' and review.items.filter(follow_up='open').exists():
+                Review.objects.filter(pk=review.pk).update(status='follow_up', completed_at=None, completed_by='')
 
     def _item(self, review, group, row, memberships):
         ReviewItem = self.model['ReviewItem']

@@ -70,8 +70,8 @@ scripts:
 | Review opened | A review opens. | The review |
 | Review due soon | A reminder day is reached. | The review (per-object policies: the object) |
 | Review overdue | The due date passes. | Same |
-| Review completed | A review is completed. | The review |
-| Follow-up open | A follow-up is still open the policy's follow-up days after its review completed. | The review |
+| Review completed | A review is completed: its decisions are submitted and no follow-up is open. | The review |
+| Follow-up open | A follow-up is still open the policy's follow-up days after the decisions were submitted. | The review |
 | Source sync failed | A sync ends with errors. | The source |
 | Review policy filter not valid | A policy's filter no longer works. Daily until fixed. | The policy |
 

@@ -108,7 +108,7 @@ class DirectoryGroup(NetBoxModel):
         null=True, blank=True, db_constraint=False, related_name='+',
         help_text=_('Members of this NetBox group can also review.'),
     )
-    # Cleared once a review of the group is completed: from then on the policy's interval counts.
+    # Cleared once a review of the group is submitted: from then on the policy's interval counts.
     first_review_at = models.DateTimeField(
         verbose_name=_('first review opens'), null=True, blank=True,
         help_text=_('The time when the first review of the group opens. Leave blank to use the schedule of '

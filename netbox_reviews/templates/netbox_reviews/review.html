@@ -17,6 +17,12 @@
     {% endif %}
   </div>
 {% endif %}
+{% if object.status == 'follow_up' %}
+  <div class="alert alert-warning d-flex justify-content-between align-items-center">
+    <span>{% trans "All decisions were submitted. The review is completed when all follow-ups are closed." %}</span>
+    <a href="{% url 'plugins:netbox_reviews:review_objects' pk=object.pk %}?show=follow_up" class="btn btn-sm btn-primary">{% trans "Show Follow-ups" %}</a>
+  </div>
+{% endif %}
 <div class="row mb-3">
   <div class="col col-md-6">
     <div class="card">
