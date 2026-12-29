@@ -19,7 +19,9 @@ for a whole sync.
 """
 import uuid
 
-from .config import source_settings
+from django.core.exceptions import ImproperlyConfigured
+
+from .config import missing_settings, source_settings
 
 
 class Connector:
@@ -60,6 +62,10 @@ class ADConnector(Connector):
 
     def problems(self):
         from .ad import config_problems
+
+        # Without any settings, say where they belong instead of naming each one.
+        if missing := missing_settings(self.source):
+            return [missing]
         return config_problems(self.settings)
 
     def warnings(self):
@@ -82,6 +88,9 @@ class ADConnector(Connector):
     def __enter__(self):
         from .ad import Directory
 
+        # Directory checks the settings too, but does not know the source they belong to.
+        if problems := self.problems():
+            raise ImproperlyConfigured(' '.join(problems))
         self.directory = Directory(self.settings).__enter__()
         return self
 
