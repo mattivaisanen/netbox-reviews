@@ -45,12 +45,19 @@ class SyncResult:
     groups_missing: int = 0
     members_added: int = 0
     members_removed: int = 0
+    groups_total: int = 0
+    member_lists_read: int = 0
+    follow_ups_closed: int = 0
+    # Why the members of a group were not read, one text per group. Not an error.
+    not_read: list = field(default_factory=list)
     errors: list = field(default_factory=list)
 
     def __str__(self):
         text = (
             f'Groups added: {self.groups_added}, updated: {self.groups_updated}, no longer in the source: '
-            f'{self.groups_missing}. Memberships added: {self.members_added}, removed: {self.members_removed}'
+            f'{self.groups_missing}. Member lists read: {self.member_lists_read} of {self.groups_total} groups. '
+            f'Memberships added: {self.members_added}, removed: {self.members_removed}. '
+            f'Follow-ups closed: {self.follow_ups_closed}'
         )
         if self.errors:
             text += f'. Errors: {len(self.errors)}'
@@ -205,6 +212,7 @@ def sync_group_members(group, connector, result):
 
     group.members_synced = now
     group.save(update_fields=['members_synced'])
+    result.member_lists_read += 1
     return members
 
 
@@ -224,7 +232,13 @@ def sync_source(source, groups=None, refresh=True):
                 refresh_groups(connector, groups, result)
             for group in groups:
                 group.refresh_from_db()
-                if not (group.under_review and group.in_directory):
+                result.groups_total += 1
+                # Say so: without its members, a removal in this group cannot be found.
+                if not group.in_directory:
+                    result.not_read.append(f'{group}: members not read, because the group is not in the source.')
+                    continue
+                if not group.under_review:
+                    result.not_read.append(f'{group}: members not read, because the group has no review policy.')
                     continue
                 try:
                     sync_group_members(group, connector, result)
@@ -233,6 +247,7 @@ def sync_source(source, groups=None, refresh=True):
                 except Exception as error:
                     logger.exception('Syncing members of %s failed', group)
                     result.errors.append(f'{group}: {error}')
+        _close_follow_ups(source, result)
     except JobTimeoutException:
         result.errors.append('The sync was stopped because it took longer than the sync_timeout setting allows.')
         _finish(source, result)
@@ -241,6 +256,20 @@ def sync_source(source, groups=None, refresh=True):
         result.errors.append(str(error))
     _finish(source, result)
     return result
+
+
+def _close_follow_ups(source, result):
+    """Close Remove follow-ups of members that are gone, also those an earlier sync found."""
+    from ..jobs import close_done_follow_ups
+
+    try:
+        with system_writes():
+            result.follow_ups_closed = close_done_follow_ups(DirectoryMembership.objects.filter(group__source=source))
+    except JobTimeoutException:
+        raise
+    except Exception as error:
+        logger.exception('Closing follow-ups of %s failed', source)
+        result.errors.append(f'Follow-ups could not be closed: {error}')
 
 
 def _finish(source, result):

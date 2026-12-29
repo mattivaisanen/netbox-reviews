@@ -107,6 +107,10 @@ Fixed:
   the copied groups, accounts and memberships failed with an error. Upgrading
   repairs data that is already copied.
 - A wrong address on Mark Reviewed gave a server error.
+- A *Remove* follow-up for a group member stayed open for up to a day after a
+  sync found the member removed. The sync now closes it.
+- The sync log shows how many member lists were read and names the groups
+  whose members were not read, with the reason.
 - A failing notice stopped the ones after it and was never sent.
 - Editing and canceling a review now also check that the user is one of its
   reviewers or may change its policy.
