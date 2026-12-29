@@ -5,7 +5,8 @@ The daily job, run in NetBox's background worker:
 2. checks the objects of open reviews: deleted, or no longer covered;
 3. closes Remove follow-ups that are done: the object was deleted, its
    status became one the policy lists as retired, or (for a directory
-   membership) a sync found the member gone;
+   membership) a sync found the member gone. A sync also does this itself
+   for its own source, so nobody waits for the daily job;
 4. sends the notices (see notices.py).
 
 Source syncs run on each source's own interval (see sources/jobs.py).
@@ -13,6 +14,7 @@ Source syncs run on each source's own interval (see sources/jobs.py).
 import logging
 from datetime import timedelta
 
+from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
@@ -75,12 +77,19 @@ def _follow_up_done(item):
     return ''
 
 
-def close_done_follow_ups():
-    """Close Remove follow-ups whose removal has happened. Returns how many."""
+def close_done_follow_ups(objects=None):
+    """
+    Close Remove follow-ups whose removal has happened. Returns how many.
+    `objects` (a queryset) limits this to follow-ups about those objects.
+    """
     closed = 0
     items = ReviewItem.objects.filter(
         follow_up=FollowUpChoices.OPEN, decision=DecisionChoices.REMOVE,
     ).select_related('review', 'review__policy')
+    if objects is not None:
+        items = items.filter(
+            object_type=ContentType.objects.get_for_model(objects.model), object_id__in=objects.values('pk'),
+        )
     for item in items:
         if note := _follow_up_done(item):
             close_follow_up(item, note, actor='system')

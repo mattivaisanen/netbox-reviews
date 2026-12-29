@@ -82,6 +82,7 @@ An object deleted during the review is reported as *Deleted before the decision*
 *Issue found* and *Remove* stay open until closed with a note on the
 object page. A *Remove* closes by itself once the object is deleted, its
 status turns to a retired status, or a sync finds the membership removed.
+Syncs close it right away. The other two are checked once a day.
 
 A review with open follow-ups is not completed. Its status is *Follow-ups
 open*, its decisions are final, and closing the last follow-up completes

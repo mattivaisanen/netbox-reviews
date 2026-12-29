@@ -29,6 +29,8 @@ class SourceSync(JobRunner):
         source = self.job.object
         result = sync_source(source)
         self.logger.info(f'{source}: {result}')
+        for text in result.not_read:
+            self.logger.warning(text)
         for error in result.errors:
             self.logger.error(error)
 

@@ -87,12 +87,34 @@ class SyncTests(TestCase):
 
         FakeConnector.members = [account('alice', 1)]
         result = sync_source(self.source)
-        self.assertEqual(result.members_removed, 1)
+        self.assertEqual((result.members_removed, result.follow_ups_closed), (1, 1))
         self.assertEqual(self.source.last_error, '')
-        self.assertEqual(close_done_follow_ups(), 1)
         bob.refresh_from_db()
         self.assertEqual(bob.follow_up, FollowUpChoices.DONE)
         self.assertIn('Removed from the group', bob.follow_up_note)
+
+    def test_removal_found_by_an_earlier_sync_closes_the_follow_up(self):
+        group = add_groups(self.source, [GROUP], policy=self.policy)[0][0]
+        review = open_review(self.policy, f'group:{group.pk}')
+        membership = group.memberships.get(account__sam_account_name='bob')
+        bob = review.items.get(object_id=membership.pk)
+        # The member is gone before the decision, so the next sync finds nothing new.
+        FakeConnector.members = [account('alice', 1)]
+        sync_source(self.source)
+        decide(bob, make_user(), DecisionChoices.REMOVE, 'Left the team')
+        result = sync_source(self.source)
+        self.assertEqual((result.members_removed, result.follow_ups_closed), (0, 1))
+        bob.refresh_from_db()
+        self.assertEqual(bob.follow_up, FollowUpChoices.DONE)
+
+    def test_summary_tells_which_groups_were_not_read(self):
+        group = add_groups(self.source, [GROUP], policy=self.policy)[0][0]
+        self.assertIn('Member lists read: 1 of 1 groups', str(sync_source(self.source)))
+        # Without a policy the members are not read, so a removal cannot be found.
+        DirectoryGroup.objects.filter(pk=group.pk).update(policy=None)
+        result = sync_source(self.source)
+        self.assertIn('Member lists read: 0 of 1 groups', str(result))
+        self.assertIn('Admins', result.not_read[0])
 
     def test_group_gone_from_directory(self):
         group = add_groups(self.source, [GROUP], policy=self.policy)[0][0]
