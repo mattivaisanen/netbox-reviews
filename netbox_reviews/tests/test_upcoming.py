@@ -35,7 +35,7 @@ class UpcomingReviewsTests(TestCase):
 
         rows = upcoming_reviews(self.admin, days=30)
         self.assertEqual(
-            [(row.name.split(':')[0], row.status, row.date - self.today) for row in rows],
+            [(row.name.split(':')[0], row.status.label, row.date - self.today) for row in rows],
             [
                 ('Open', 'Due soon', timedelta(days=5)),
                 ('Single', 'Due soon', timedelta(days=10)),
@@ -70,6 +70,6 @@ class UpcomingReviewsTests(TestCase):
         request.user = self.admin
         html = ReviewsWidget(config={'only_mine': False}).render(request)
         review = Review.objects.get()
-        self.assertInHTML(review.name, html)
+        self.assertIn(review.name, html)
         self.assertIn(review.get_absolute_url(), html)
         self.assertNotIn('Site A', html)

@@ -10,6 +10,7 @@ The reviews to expect: what the dashboard widget lists.
 
 Users only see reviews, policies and objects they may view.
 """
+import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -29,15 +30,42 @@ from .status import can_review_bundle, reviews_for
 OPEN, FOLLOW_UP, PLANNED = range(3)
 
 
+@dataclass(frozen=True)
+class Status:
+    """How a row's status is drawn: an icon in a colored badge, explained when pointed at."""
+    label: str
+    meaning: str
+    color: str
+    icon: str
+
+
+def _status(name):
+    """The status called `name`. A function, so that the texts are in the user's language."""
+    return {
+        'overdue': Status(_('Overdue'), _('The due date has passed.'), 'red', 'alert'),
+        'due_soon': Status(_('Due soon'), _('The due date is near.'), 'yellow', 'clock-alert-outline'),
+        'open': Status(_('Open'), _('The review can be completed now.'), 'blue', 'clipboard-text-outline'),
+        'follow_up': Status(
+            _('Follow-ups open'), _('The decisions are submitted, but follow-ups are not closed yet.'), 'orange',
+            'flag-outline',
+        ),
+        'planned': Status(_('Planned'), _('The review opens on this date.'), 'cyan', 'calendar-clock'),
+    }[name]
+
+
 @dataclass
 class UpcomingReview:
     """One row of the widget."""
     name: str
     url: str
     date: date
-    status: str
-    color: str
+    status: Status
     section: int = OPEN
+
+    @property
+    def title(self):
+        """The name without the month that reviews get at the end of it: the row has a date already."""
+        return re.sub(r' \d{4}-\d{2}$', '', self.name)
 
     @property
     def date_label(self):
@@ -46,12 +74,12 @@ class UpcomingReview:
 
 
 def _due_status(due, policy, today):
-    """(label, color) of something open that is due on `due`."""
+    """The status of something open that is due on `due`."""
     if due < today:
-        return _('Overdue'), 'red'
+        return _status('overdue')
     if due <= today + timedelta(days=policy.due_soon_days):
-        return _('Due soon'), 'yellow'
-    return _('Open'), 'blue'
+        return _status('due_soon')
+    return _status('open')
 
 
 def _started_reviews(user, policies, mine, today):
@@ -67,12 +95,12 @@ def _started_reviews(user, policies, mine, today):
     for review in reviews.select_related('policy'):
         if review.is_open:
             section, day = OPEN, review.due_date
-            status, color = _due_status(day, review.policy, today)
+            status = _due_status(day, review.policy, today)
         else:
             # The due date no longer matters: the objects are reviewed.
             section, day = FOLLOW_UP, timezone.localdate(review.submitted_at)
-            status, color = review.get_status_display(), review.get_status_color()
-        rows.append(UpcomingReview(review.name, review.get_absolute_url(), day, status, color, section=section))
+            status = _status('follow_up')
+        rows.append(UpcomingReview(review.name, review.get_absolute_url(), day, status, section=section))
     return rows
 
 
@@ -86,7 +114,7 @@ def _objects_due(user, policy, mine, today, until):
         return None
     url = reverse('plugins:netbox_reviews:status_report') + f'?policy_id={policy.pk}'
     return UpcomingReview(
-        policy.name, f'{url}&mine=on' if mine else url, first, *_due_status(first, policy, today),
+        policy.name, f'{url}&mine=on' if mine else url, first, _due_status(first, policy, today),
     )
 
 
@@ -126,7 +154,7 @@ def _planned_reviews(user, policy, mine, today, until):
         if mine and not can_review_bundle(user, policy, *bundle_reviewers(policy, bundle)):
             continue
         planned.append(UpcomingReview(
-            review_name(policy, bundle_repr, opens), policy.get_absolute_url(), opens, _('Planned'), 'cyan',
+            review_name(policy, bundle_repr, opens), policy.get_absolute_url(), opens, _status('planned'),
             section=PLANNED,
         ))
     return planned
