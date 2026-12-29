@@ -109,6 +109,11 @@ Fixed:
 - A wrong address on Mark Reviewed gave a server error.
 - A *Remove* follow-up for a group member stayed open for up to a day after a
   sync found the member removed. The sync now closes it.
+- Former group members were included in reviews when the policy had no
+  `current=true` filter. They are now covered only if the filter names
+  `current`.
+- A member removed while a review is open is marked *No longer in scope* by
+  the sync, not up to a day later.
 - The sync log shows how many member lists were read and names the groups
   whose members were not read, with the reason.
 - A failing notice stopped the ones after it and was never sent.

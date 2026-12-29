@@ -241,8 +241,13 @@ class DirectoryMembership(NetBoxModel):
         return MemberSinceSourceChoices.colors.get(self.member_since_source)
 
     #
-    # Hooks the review code calls (see bundles.facts_for, status.is_self_review, jobs)
+    # Hooks the review code calls (see filters.covered_objects, bundles.facts_for, status.is_self_review, jobs)
     #
+
+    @classmethod
+    def exclude_former(cls, queryset):
+        """Only the memberships that still exist in the source."""
+        return queryset.filter(removed_at__isnull=True)
 
     def review_facts(self):
         """What reviewers see of a membership, copied when the review opens."""

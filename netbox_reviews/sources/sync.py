@@ -47,6 +47,8 @@ class SyncResult:
     members_removed: int = 0
     groups_total: int = 0
     member_lists_read: int = 0
+    # Removed members marked as no longer in scope in open reviews.
+    out_of_scope: int = 0
     follow_ups_closed: int = 0
     # Why the members of a group were not read, one text per group. Not an error.
     not_read: list = field(default_factory=list)
@@ -57,7 +59,7 @@ class SyncResult:
             f'Groups added: {self.groups_added}, updated: {self.groups_updated}, no longer in the source: '
             f'{self.groups_missing}. Member lists read: {self.member_lists_read} of {self.groups_total} groups. '
             f'Memberships added: {self.members_added}, removed: {self.members_removed}. '
-            f'Follow-ups closed: {self.follow_ups_closed}'
+            f'Objects no longer in scope: {self.out_of_scope}. Follow-ups closed: {self.follow_ups_closed}'
         )
         if self.errors:
             text += f'. Errors: {len(self.errors)}'
@@ -247,7 +249,7 @@ def sync_source(source, groups=None, refresh=True):
                 except Exception as error:
                     logger.exception('Syncing members of %s failed', group)
                     result.errors.append(f'{group}: {error}')
-        _close_follow_ups(source, result)
+        _update_reviews(source, result)
     except JobTimeoutException:
         result.errors.append('The sync was stopped because it took longer than the sync_timeout setting allows.')
         _finish(source, result)
@@ -258,18 +260,21 @@ def sync_source(source, groups=None, refresh=True):
     return result
 
 
-def _close_follow_ups(source, result):
-    """Close Remove follow-ups of members that are gone, also those an earlier sync found."""
-    from ..jobs import close_done_follow_ups
+def _update_reviews(source, result):
+    """Mark members that are gone in open reviews, and close their Remove follow-ups. Also covers
+    members an earlier sync found gone."""
+    from ..jobs import check_scope, close_done_follow_ups
 
+    memberships = DirectoryMembership.objects.filter(group__source=source)
     try:
         with system_writes():
-            result.follow_ups_closed = close_done_follow_ups(DirectoryMembership.objects.filter(group__source=source))
+            result.out_of_scope = check_scope(memberships)
+            result.follow_ups_closed = close_done_follow_ups(memberships)
     except JobTimeoutException:
         raise
     except Exception as error:
-        logger.exception('Closing follow-ups of %s failed', source)
-        result.errors.append(f'Follow-ups could not be closed: {error}')
+        logger.exception('Updating the reviews of %s failed', source)
+        result.errors.append(f'The reviews could not be updated: {error}')
 
 
 def _finish(source, result):

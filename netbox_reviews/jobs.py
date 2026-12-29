@@ -5,8 +5,8 @@ The daily job, run in NetBox's background worker:
 2. checks the objects of open reviews: deleted, or no longer covered;
 3. closes Remove follow-ups that are done: the object was deleted, its
    status became one the policy lists as retired, or (for a directory
-   membership) a sync found the member gone. A sync also does this itself
-   for its own source, so nobody waits for the daily job;
+   membership) a sync found the member gone. A sync also does 2 and 3
+   itself for its own source, so nobody waits for the daily job;
 4. sends the notices (see notices.py).
 
 Source syncs run on each source's own interval (see sources/jobs.py).
@@ -33,15 +33,27 @@ logger = logging.getLogger('netbox_reviews.jobs')
 KEEP_SENT = timedelta(days=400)
 
 
-def check_scope():
-    """Flag objects of open reviews that were deleted or left the policy's
-    filter. They stay in the review; deleted ones need no decision."""
+def _about(items, objects):
+    """The review objects in `items` that are about one of `objects` (a queryset; None: all of them)."""
+    if objects is None:
+        return items
+    return items.filter(
+        object_type=ContentType.objects.get_for_model(objects.model), object_id__in=objects.values('pk'),
+    )
+
+
+def check_scope(objects=None):
+    """
+    Flag objects of open reviews that were deleted or left the policy's
+    filter. They stay in the review; deleted ones need no decision.
+    `objects` (a queryset) limits this to those objects. Returns how many.
+    """
     flagged = 0
     for policy in ReviewPolicy.objects.filter(reviews__status=RoundStatusChoices.OPEN).distinct():
         # Items of another type were added before the policy's object type was changed.
-        items = ReviewItem.objects.filter(
+        items = _about(ReviewItem.objects.filter(
             review__policy=policy, review__status=RoundStatusChoices.OPEN, object_type=policy.object_type,
-        )
+        ), objects)
         covered = covered_objects(policy)
         model = policy.object_type.model_class()
         # A broken filter says nothing about what is in scope.
@@ -83,13 +95,9 @@ def close_done_follow_ups(objects=None):
     `objects` (a queryset) limits this to follow-ups about those objects.
     """
     closed = 0
-    items = ReviewItem.objects.filter(
+    items = _about(ReviewItem.objects.filter(
         follow_up=FollowUpChoices.OPEN, decision=DecisionChoices.REMOVE,
-    ).select_related('review', 'review__policy')
-    if objects is not None:
-        items = items.filter(
-            object_type=ContentType.objects.get_for_model(objects.model), object_id__in=objects.values('pk'),
-        )
+    ), objects).select_related('review', 'review__policy')
     for item in items:
         if note := _follow_up_done(item):
             close_follow_up(item, note, actor='system')

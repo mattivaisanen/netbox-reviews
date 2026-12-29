@@ -12,7 +12,7 @@ from rq.timeouts import JobTimeoutException
 from users.models import User
 
 from ..bundles import bundle_keys, due_date_for, open_due_reviews, open_first_reviews, open_review
-from ..choices import DecisionChoices, FollowUpChoices
+from ..choices import DecisionChoices, FollowUpChoices, ScopeChoices
 from ..jobs import close_done_follow_ups
 from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, ReviewPolicy, Source
 from ..recording import complete_review, decide
@@ -106,6 +106,22 @@ class SyncTests(TestCase):
         self.assertEqual((result.members_removed, result.follow_ups_closed), (0, 1))
         bob.refresh_from_db()
         self.assertEqual(bob.follow_up, FollowUpChoices.DONE)
+
+    def test_removed_member_leaves_the_scope_after_a_sync(self):
+        # Without a filter a policy covers every membership, but not the former ones.
+        self.policy.filter = ''
+        self.policy.save()
+        group = add_groups(self.source, [GROUP], policy=self.policy)[0][0]
+        review = open_review(self.policy, f'group:{group.pk}')
+        bob = review.items.get(object_id=group.memberships.get(account__sam_account_name='bob').pk)
+        FakeConnector.members = [account('alice', 1)]
+        self.assertEqual(sync_source(self.source).out_of_scope, 1)
+        bob.refresh_from_db()
+        self.assertEqual(bob.scope_state, ScopeChoices.OUT_OF_SCOPE)
+        self.assertEqual([str(obj) for obj in annotate(self.policy)], ['alice in Admins'])
+        # A filter can still ask for them.
+        self.policy.filter = 'current=false'
+        self.assertEqual([str(obj) for obj in annotate(self.policy)], ['bob in Admins'])
 
     def test_summary_tells_which_groups_were_not_read(self):
         group = add_groups(self.source, [GROUP], policy=self.policy)[0][0]
