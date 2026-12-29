@@ -58,6 +58,9 @@ def covered_objects(policy):
     if model is None:
         return None
     queryset = model.objects.all()
+    # Former group members are kept as history. Only a filter that names "current" can cover them.
+    if hasattr(model, 'exclude_former') and 'current' not in parse(policy.filter):
+        queryset = model.exclude_former(queryset)
     if not policy.filter.strip():
         return queryset
     matching, error = _filtered(model, policy.filter, queryset)

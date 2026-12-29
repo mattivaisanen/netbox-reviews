@@ -7,7 +7,7 @@
 | Field | Meaning |
 |---|---|
 | Object type | What is reviewed: any NetBox or plugin model, or this plugin's directory memberships for access reviews. |
-| Filter | Which objects, as a NetBox list filter: filter the object list and copy the part of the address after `?`. Empty: all. |
+| Filter | Which objects, as a NetBox list filter: filter the object list and copy the part of the address after `?`. Empty: all. Former group members are left out unless the filter names `current`. |
 | One review per | How objects are grouped into reviews: *Owner* (the default where the type has one), another relation such as site or tenant, *Policy* (all objects in one review), or *Object* (each object reviewed on its own, as in 0.1). |
 | Interval | The number of days between reviews. |
 | Days to review | How many days before the due date a review opens. |
@@ -75,7 +75,8 @@ was opened by mistake. **Reopen Review** continues a canceled review with
 the decisions made so far and the same due date. Both ask for a reason. A
 review cannot be reopened while a newer review of the same objects is open.
 
-An object deleted during the review is reported as *Deleted before the decision*.
+An object deleted during the review is reported as *Deleted before the decision*
+and needs no decision.
 
 ## Follow-ups
 
@@ -107,6 +108,9 @@ it. Until then:
 4. Each group gets its own review. For each member the reviewer sees the
    account type, whether it is enabled, its age, last logon and how long
    it has been a member.
+5. A member that a sync finds removed stays in the group's open review,
+   marked *Removed before the decision*, and needs no decision. Later
+   reviews do not include the member.
 
 ## Reports
 

@@ -45,11 +45,11 @@ from .utils import PAGE_SIZE, error_text, require, safe_return_url
 
 
 def with_progress(queryset):
-    """Annotate reviews with item_count and done_count (decided, or deleted before a decision)."""
+    """Annotate reviews with item_count and done_count (decided, or gone before a decision)."""
     return queryset.annotate(
         item_count=Count('items', distinct=True),
         done_count=Count('items', distinct=True, filter=~Q(items__decision=DecisionChoices.PENDING)
-                         | Q(items__scope_state=ScopeChoices.DELETED)),
+                         | Q(items__scope_state__in=ScopeChoices.GONE)),
     )
 
 
@@ -151,7 +151,7 @@ class ReviewObjectsView(ReviewTabMixin, generic.ObjectView):
         items = instance.items.select_related('decided_by').order_by('object_repr', 'pk')
         show = request.GET.get('show', '')
         if show == 'pending':
-            items = items.filter(decision=DecisionChoices.PENDING).exclude(scope_state=ScopeChoices.DELETED)
+            items = items.filter(decision=DecisionChoices.PENDING).exclude(scope_state__in=ScopeChoices.GONE)
         elif show == 'attention':
             # Failed checklist items, objects that left the scope, and decisions other than Approve.
             items = items.filter(
@@ -368,7 +368,7 @@ class BulkApproveView(SelectedObjectsMixin, View):
             return self.decide_rows(request, review, items)
         done, skipped = 0, []
         for item in items:
-            if item.scope_state == ScopeChoices.DELETED:
+            if item.is_gone:
                 skipped.append(item.object_repr)
                 continue
             try:
@@ -386,7 +386,7 @@ class BulkApproveView(SelectedObjectsMixin, View):
 
     def decide_rows(self, request, review, items):
         """Show the table of checklist answers, and save it when it comes back filled in."""
-        items = [item for item in items if item.scope_state != ScopeChoices.DELETED]
+        items = [item for item in items if not item.is_gone]
         filled_in = '_decide' in request.POST
         rows = forms.decision_rows(
             review.checklist, items, 'item', data=request.POST if filled_in else None, initial=decision_initial,
@@ -412,7 +412,7 @@ class BulkDecideView(SelectedObjectsMixin, View):
 
     def post(self, request, pk):
         review, items = self.get_selected(request, pk)
-        items = [item for item in items if item.scope_state != ScopeChoices.DELETED]
+        items = [item for item in items if not item.is_gone]
         decision = request.POST.get('decision')
         if decision not in DecisionChoices.NEEDS_COMMENT:
             raise Http404
@@ -565,7 +565,7 @@ class ReviewItemView(generic.ObjectView):
 
     def get_extra_context(self, request, instance, form=None):
         review = instance.review
-        decidable = review.is_open and instance.scope_state != ScopeChoices.DELETED and can_decide(
+        decidable = review.is_open and not instance.is_gone and can_decide(
             request.user, review, instance,
         )
         if decidable and form is None:

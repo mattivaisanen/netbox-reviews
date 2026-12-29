@@ -79,11 +79,17 @@ class ScopeChoices(ChoiceSet):
     IN_SCOPE = 'in_scope'
     OUT_OF_SCOPE = 'out_of_scope'
     DELETED = 'deleted'
+    # Still in NetBox, but gone from its source, such as a former group member.
+    REMOVED = 'removed'
+
+    # Gone before anyone decided: listed in the review, but nothing is left to decide.
+    GONE = (DELETED, REMOVED)
 
     CHOICES = (
         (IN_SCOPE, _('In scope'), 'green'),
         (OUT_OF_SCOPE, _('No longer in scope'), 'yellow'),
         (DELETED, _('Deleted before the decision'), 'gray'),
+        (REMOVED, _('Removed before the decision'), 'gray'),
     )
 
 

@@ -5,8 +5,8 @@ The daily job, run in NetBox's background worker:
 2. checks the objects of open reviews: deleted, or no longer covered;
 3. closes Remove follow-ups that are done: the object was deleted, its
    status became one the policy lists as retired, or (for a directory
-   membership) a sync found the member gone. A sync also does this itself
-   for its own source, so nobody waits for the daily job;
+   membership) a sync found the member gone. A sync also does 2 and 3
+   itself for its own source, so nobody waits for the daily job;
 4. sends the notices (see notices.py).
 
 Source syncs run on each source's own interval (see sources/jobs.py).
@@ -33,15 +33,33 @@ logger = logging.getLogger('netbox_reviews.jobs')
 KEEP_SENT = timedelta(days=400)
 
 
-def check_scope():
-    """Flag objects of open reviews that were deleted or left the policy's
-    filter. They stay in the review; deleted ones need no decision."""
+def _about(items, objects):
+    """The review objects in `items` that are about one of `objects` (a queryset; None: all of them)."""
+    if objects is None:
+        return items
+    return items.filter(
+        object_type=ContentType.objects.get_for_model(objects.model), object_id__in=objects.values('pk'),
+    )
+
+
+def _removed(obj):
+    """Why the object is gone, if its model can say so (a membership a sync found removed), or ''."""
+    return obj.review_removed() or '' if hasattr(obj, 'review_removed') else ''
+
+
+def check_scope(objects=None):
+    """
+    Flag objects of open reviews that were deleted or left the policy's
+    filter. They stay in the review; those deleted, or removed
+    from their source, before the decision need none.
+    `objects` (a queryset) limits this to those objects. Returns how many.
+    """
     flagged = 0
     for policy in ReviewPolicy.objects.filter(reviews__status=RoundStatusChoices.OPEN).distinct():
         # Items of another type were added before the policy's object type was changed.
-        items = ReviewItem.objects.filter(
+        items = _about(ReviewItem.objects.filter(
             review__policy=policy, review__status=RoundStatusChoices.OPEN, object_type=policy.object_type,
-        )
+        ), objects)
         covered = covered_objects(policy)
         model = policy.object_type.model_class()
         # A broken filter says nothing about what is in scope.
@@ -50,11 +68,14 @@ def check_scope():
         object_ids = set(items.values_list('object_id', flat=True))
         existing = set(model.objects.filter(pk__in=object_ids).values_list('pk', flat=True))
         in_scope = set(covered.filter(pk__in=object_ids).values_list('pk', flat=True))
-        for item in items.exclude(scope_state=ScopeChoices.DELETED).select_related('review'):
+        for item in items.exclude(scope_state__in=ScopeChoices.GONE).select_related('review'):
             if item.object_id not in existing:
                 state = ScopeChoices.DELETED if item.decision == DecisionChoices.PENDING else ScopeChoices.OUT_OF_SCOPE
             elif item.object_id not in in_scope:
                 state = ScopeChoices.OUT_OF_SCOPE
+                # The source says it is gone, so there is nothing left to decide.
+                if item.decision == DecisionChoices.PENDING and _removed(item.object):
+                    state = ScopeChoices.REMOVED
             else:
                 continue
             if item.scope_state != state:
@@ -71,10 +92,7 @@ def _follow_up_done(item):
     status = getattr(obj, 'status', None)
     if status and status in (item.review.policy.retired_statuses or ()):
         return _('The status changed to {status}.').format(status=status)
-    # A model can say itself that it is gone (e.g. a membership a sync found removed).
-    if hasattr(obj, 'review_removed'):
-        return obj.review_removed() or ''
-    return ''
+    return _removed(obj)
 
 
 def close_done_follow_ups(objects=None):
@@ -83,13 +101,9 @@ def close_done_follow_ups(objects=None):
     `objects` (a queryset) limits this to follow-ups about those objects.
     """
     closed = 0
-    items = ReviewItem.objects.filter(
+    items = _about(ReviewItem.objects.filter(
         follow_up=FollowUpChoices.OPEN, decision=DecisionChoices.REMOVE,
-    ).select_related('review', 'review__policy')
-    if objects is not None:
-        items = items.filter(
-            object_type=ContentType.objects.get_for_model(objects.model), object_id__in=objects.values('pk'),
-        )
+    ), objects).select_related('review', 'review__policy')
     for item in items:
         if note := _follow_up_done(item):
             close_follow_up(item, note, actor='system')
