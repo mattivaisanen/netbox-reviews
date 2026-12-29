@@ -65,7 +65,8 @@ permissions they need under **Admin → Permissions**:
 |---|---|
 | See reviews and reports | view on review policies, reviews and review objects |
 | Decide in and complete reviews (as one of the reviewers) | change on review objects |
-| Open reviews by hand / edit or cancel them | add / change on reviews |
+| Open reviews by hand | add on reviews |
+| Edit or cancel reviews | change on reviews, and either be one of the reviewers or have change on the review policy |
 | Manage policies and sources | add / change / delete on review policies and sources |
 
 ## Upgrading

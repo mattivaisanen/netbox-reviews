@@ -120,6 +120,9 @@ reviewer, a member of its reviewer group or owner (copied from the bundle
 or policy when the review opens), or the owner of the object itself. A
 review naming nobody is open to anyone with the permission.
 
+Editing and canceling (`status.can_manage`) need `change_review`, plus
+either the right to decide in the review or `change` on its policy.
+
 ## Why there are no findings or exceptions
 
 Version 0.1.0 also had findings (rules other plugins registered) and

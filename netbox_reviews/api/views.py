@@ -106,8 +106,8 @@ class ReviewViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
     queryset = Review.objects.select_related('policy', 'reviewer', 'reviewer_group', 'owner')
     serializer_class = serializers.ReviewSerializer
     filterset_class = filtersets.ReviewFilterSet
-    # Completing also needs to be one of the reviewers, and marking reviewed
-    # the change permission on review objects: both are checked further on.
+    # Completing and canceling also depend on who the reviewers are, and marking
+    # reviewed on the change permission on review objects: checked further on.
     action_permissions = {'complete': 'view', 'cancel': 'change', 'create': 'view'}
 
     def create(self, request, *args, **kwargs):
@@ -133,7 +133,7 @@ class ReviewViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk):
-        """Cancel an open review; needs the change permission on reviews."""
+        """Cancel an open review; for its reviewers and those who manage its policy (status.can_manage)."""
         return self._close(request, pk, lambda review, data: cancel_review(review, request.user, data['reason']))
 
 

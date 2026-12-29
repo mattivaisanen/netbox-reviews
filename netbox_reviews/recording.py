@@ -10,7 +10,8 @@ everywhere:
   a review opened, decided and completed in one step.
 - close_follow_up(): what a Remove or Issue found decision left to do.
 
-Who may decide is checked here too (status.can_decide).
+Who may decide and cancel is checked here too (status.can_decide and
+status.can_manage).
 """
 import logging
 
@@ -34,7 +35,7 @@ from .choices import (
 from .models import DirectoryGroup, Review, ReviewEvent, ReviewItem
 from .redact import without_secrets
 from .settings import get_setting
-from .status import can_decide, is_self_review
+from .status import can_decide, can_manage, is_self_review
 
 logger = logging.getLogger('netbox_reviews.recording')
 
@@ -180,6 +181,8 @@ def cancel_review(review, user, reason):
     """Cancel an open review (e.g. opened by mistake). It is kept, marked Canceled."""
     if not review.is_open:
         raise ValidationError(_('This review is already closed.'))
+    if not can_manage(user, review):
+        raise PermissionDenied(_('You do not have permission to cancel this review.'))
     if not (reason or '').strip():
         raise ValidationError({'reason': _('Enter the reason for canceling the review.')})
     review.snapshot()

@@ -85,6 +85,8 @@ Fixed:
 - Text starting with `=`, `+`, `-` or `@` was exported as a formula.
 - A wrong address on Mark Reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
+- Editing and canceling a review now also check that the user is one of its
+  reviewers or may change its policy.
 - A new policy kept one review per object after picking an object type,
   instead of suggesting one per owner.
 
