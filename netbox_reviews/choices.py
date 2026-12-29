@@ -108,6 +108,7 @@ class EventActionChoices(ChoiceSet):
     SUBMITTED = 'submitted'
     COMPLETED = 'completed'
     CANCELLED = 'cancelled'
+    REOPENED = 'reopened'
     FOLLOW_UP_CLOSED = 'follow_up_closed'
     STATUS_CHANGED = 'status_changed'
     REVIEWERS = 'reviewers'
@@ -122,6 +123,7 @@ class EventActionChoices(ChoiceSet):
         (SUBMITTED, _('Decisions submitted')),
         (COMPLETED, _('Completed')),
         (CANCELLED, _('Canceled')),
+        (REOPENED, _('Reopened')),
         (FOLLOW_UP_CLOSED, _('Follow-up closed')),
         (STATUS_CHANGED, _('Status changed')),
         (REVIEWERS, _('Reviewers changed')),

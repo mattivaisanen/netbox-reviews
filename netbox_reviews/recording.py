@@ -8,18 +8,20 @@ everywhere:
 - complete_review(): submit the decisions. The review is completed at once,
   or when its last follow-up is closed.
 - cancel_review(): close a review without a result.
+- reopen_review(): continue a canceled review.
 - record_review(): "Mark Reviewed" under a one-object-per-review policy,
   a review opened, decided and submitted in one step.
 - close_follow_up(): what a Remove or Issue found decision left to do. The
   last one completes the review.
 
-Who may decide is checked here too (status.can_decide).
+Who may decide, cancel and reopen is checked here too (status.can_decide and
+status.can_manage).
 """
 import logging
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
@@ -37,7 +39,7 @@ from .choices import (
 from .models import DirectoryGroup, Review, ReviewEvent, ReviewItem
 from .redact import without_secrets
 from .settings import get_setting
-from .status import can_decide, is_self_review
+from .status import can_decide, can_manage, is_self_review
 
 logger = logging.getLogger('netbox_reviews.recording')
 
@@ -218,6 +220,8 @@ def cancel_review(review, user, reason):
     """Cancel an open review (e.g. opened by mistake). It is kept, marked Canceled."""
     if not review.is_open:
         raise ValidationError(_('This review is already closed.'))
+    if not can_manage(user, review):
+        raise PermissionDenied(_('You do not have permission to cancel this review.'))
     if not (reason or '').strip():
         raise ValidationError({'reason': _('Enter the reason for canceling the review.')})
     review.snapshot()
@@ -226,6 +230,48 @@ def cancel_review(review, user, reason):
     review.completed_by = _name(user)
     review.save()
     _event(review, EventActionChoices.CANCELLED, user, detail=reason.strip())
+    return review
+
+
+def reopen_problem(review):
+    """Why a review cannot be reopened, or None."""
+    if review.status != RoundStatusChoices.CANCELLED:
+        return _('Only a canceled review can be reopened.')
+    # The next review may have opened since. Two would ask for the same decisions twice.
+    if Review.objects.filter(
+        policy=review.policy_id, bundle_key=review.bundle_key, status=RoundStatusChoices.OPEN,
+    ).exists():
+        return _('This review cannot be reopened because a newer review of the same objects is open.')
+    return None
+
+
+def reopen_review(review, user, reason):
+    """
+    Open a canceled review again. Its decisions, reviewers and due date stay
+    as they were, and the audit trail keeps the reason for the cancellation.
+    """
+    if not can_manage(user, review):
+        raise PermissionDenied(_('You do not have permission to reopen this review.'))
+    if not (reason or '').strip():
+        raise ValidationError({'reason': _('Enter the reason for reopening the review.')})
+    try:
+        with transaction.atomic():
+            # Locked, so that two users cannot reopen it at once.
+            review = Review.objects.select_for_update().get(pk=review.pk)
+            if problem := reopen_problem(review):
+                raise ValidationError(problem)
+            review.snapshot()
+            review.status = RoundStatusChoices.OPEN
+            review.closing_comment = ''
+            review.completed_by = ''
+            # Only set on canceled reviews that were imported.
+            review.completed_at = None
+            review.save()
+            check_saved(user, 'change', review)
+            _event(review, EventActionChoices.REOPENED, user, detail=reason.strip())
+    except IntegrityError:
+        # The schedule opened the next review after the check above.
+        raise ValidationError(_('These objects already have an open review.'))
     return review
 
 

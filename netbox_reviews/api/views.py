@@ -22,7 +22,7 @@ from netbox.api.viewsets import NetBoxModelViewSet, NetBoxReadOnlyModelViewSet
 from .. import filtersets, public, reports
 from ..filters import covered_objects
 from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source
-from ..recording import cancel_review, complete_review, decide, record_review
+from ..recording import cancel_review, complete_review, decide, record_review, reopen_review
 from ..status import can_review
 from . import serializers
 
@@ -106,9 +106,9 @@ class ReviewViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
     queryset = Review.objects.select_related('policy', 'reviewer', 'reviewer_group', 'owner')
     serializer_class = serializers.ReviewSerializer
     filterset_class = filtersets.ReviewFilterSet
-    # Completing also needs to be one of the reviewers, and marking reviewed
-    # the change permission on review objects: both are checked further on.
-    action_permissions = {'complete': 'view', 'cancel': 'change', 'create': 'view'}
+    # Completing, canceling and reopening also depend on who the reviewers are,
+    # and marking reviewed on the change permission on review objects: checked further on.
+    action_permissions = {'complete': 'view', 'cancel': 'change', 'reopen': 'change', 'create': 'view'}
 
     def create(self, request, *args, **kwargs):
         """Mark one object reviewed: the 0.1.0 address of POST /review-objects/, still accepted."""
@@ -119,7 +119,7 @@ class ReviewViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
         data = serializers.CloseSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         try:
-            close(review, data.validated_data)
+            review = close(review, data.validated_data)
         except DjangoPermissionDenied as error:
             raise PermissionDenied(str(error))
         except DjangoValidationError as error:
@@ -133,8 +133,13 @@ class ReviewViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk):
-        """Cancel an open review; needs the change permission on reviews."""
+        """Cancel an open review; for its reviewers and those who manage its policy (status.can_manage)."""
         return self._close(request, pk, lambda review, data: cancel_review(review, request.user, data['reason']))
+
+    @action(detail=True, methods=['post'])
+    def reopen(self, request, pk):
+        """Reopen a canceled review; needs the same permission as canceling."""
+        return self._close(request, pk, lambda review, data: reopen_review(review, request.user, data['reason']))
 
 
 class ReviewItemViewSet(ActionPermissionsMixin, NetBoxReadOnlyModelViewSet):

@@ -3,7 +3,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from django.urls import reverse
 
-from users.models import ObjectPermission
+from users.models import Group, ObjectPermission
 from wireless.models import WirelessLAN
 
 from .. import public
@@ -105,6 +105,68 @@ class LimitedPermissionTests(TestCase):
             )
             self.assertEqual(response.status_code, status)
         self.assertEqual(Review.objects.get(policy=self.b).status, 'open')
+
+
+class ManageReviewTests(TestCase):
+    """Editing and canceling need more than the change permission: being a reviewer or managing the policy."""
+
+    def setUp(self):
+        self.reviewers = Group.objects.create(name='Reviewers')
+        make_site()
+        self.review = open_review(make_policy(bundle_by='', reviewer_group=self.reviewers), '')
+        self.url = self.review.get_absolute_url()
+
+    @staticmethod
+    def make_user_without_policies(username):
+        """May view, add and change reviews and review objects, but not policies."""
+        user = make_user(username)
+        user.object_permissions.get().object_types.remove(ContentType.objects.get_for_model(ReviewPolicy).pk)
+        return user
+
+    def statuses(self, user):
+        """Edit page, cancel page, cancel form and cancel in the REST API; the review stays open."""
+        self.client.force_login(user)
+        api = f'{API}reviews/{self.review.pk}/cancel/'
+        result = [
+            self.client.get(f'{self.url}edit/').status_code,
+            self.client.get(f'{self.url}cancel/').status_code,
+            self.client.post(f'{self.url}cancel/', {'reason': 'Mistake'}).status_code,
+        ]
+        Review.objects.filter(pk=self.review.pk, status='cancelled').update(status='open')
+        result.append(self.client.post(api, {'reason': 'Mistake'}, content_type='application/json').status_code)
+        Review.objects.filter(pk=self.review.pk, status='cancelled').update(status='open')
+        return result
+
+    def test_outsider_may_not(self):
+        outsider = self.make_user_without_policies('outsider')
+        self.assertEqual(self.statuses(outsider), [403, 403, 403, 403])
+        self.assertNotContains(self.client.get(self.url), f'{self.url}cancel/')
+
+    def test_reopening_follows_the_same_rule(self):
+        reviewer = self.make_user_without_policies('member')
+        reviewer.groups.add(self.reviewers)
+        page, api = f'{self.url}reopen/', f'{API}reviews/{self.review.pk}/reopen/'
+        data = {'reason': 'Canceled by mistake'}
+        for user, expected in ((self.make_user_without_policies('outsider'), [403, 403, 403]),
+                               (reviewer, [200, 302, 200])):
+            with self.subTest(user=user.username):
+                self.client.force_login(user)
+                Review.objects.filter(pk=self.review.pk).update(status='cancelled')
+                button = f'href="{page}"' in self.client.get(self.url).content.decode()
+                self.assertEqual(button, user == reviewer)
+                result = [self.client.get(page).status_code, self.client.post(page, data).status_code]
+                Review.objects.filter(pk=self.review.pk).update(status='cancelled')
+                result.append(self.client.post(api, data, content_type='application/json').status_code)
+                self.assertEqual(result, expected)
+
+    def test_reviewer_and_policy_manager_may(self):
+        reviewer = self.make_user_without_policies('member')
+        reviewer.groups.add(self.reviewers)
+        manager = make_user('manager', models=('netbox_reviews.review',))
+        for user in (reviewer, manager):
+            with self.subTest(user=user.username):
+                self.assertEqual(self.statuses(user), [200, 200, 302, 200])
+                self.assertContains(self.client.get(self.url), f'{self.url}cancel/')
 
 
 class PolicyTests(TestCase):

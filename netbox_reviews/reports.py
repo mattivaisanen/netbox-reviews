@@ -22,7 +22,14 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.utils.translation import gettext as _
 
-from .choices import DecisionChoices, FollowUpChoices, ReviewStatusChoices, RoundStatusChoices, ScopeChoices
+from .choices import (
+    DecisionChoices,
+    EventActionChoices,
+    FollowUpChoices,
+    ReviewStatusChoices,
+    RoundStatusChoices,
+    ScopeChoices,
+)
 from .filters import policy_problem
 from .models import Review, ReviewPolicy
 from .settings import get_setting
@@ -229,6 +236,10 @@ def review_summary(review):
 def review_timeline(review):
     """(step, date, by): when it happened and who did it."""
     steps = [(_('Opened'), review.created, review.opened_by), (_('Due'), review.due_date, '')]
+    steps += [
+        (_('Reopened'), event.time, event.actor_name)
+        for event in review.events.filter(action=EventActionChoices.REOPENED)
+    ]
     if review.status in RoundStatusChoices.SUBMITTED:
         late = review.days_late
         timing = _('on time') if not late else _('{days} days late').format(days=late)

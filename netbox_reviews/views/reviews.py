@@ -30,9 +30,17 @@ from ..bundles import add_new_objects, new_objects
 from ..choices import CheckResultChoices, DecisionChoices, FollowUpChoices, RoundStatusChoices, ScopeChoices
 from ..filters import covered_objects, reviewable_types
 from ..models import Review, ReviewEvent, ReviewItem
-from ..recording import cancel_review, close_follow_up, complete_review, decide, record_review
+from ..recording import (
+    cancel_review,
+    close_follow_up,
+    complete_review,
+    decide,
+    record_review,
+    reopen_problem,
+    reopen_review,
+)
 from ..settings import get_setting
-from ..status import can_decide, can_review, is_self_review
+from ..status import can_decide, can_manage, can_review, is_self_review
 from .utils import PAGE_SIZE, error_text, require, safe_return_url
 
 
@@ -102,7 +110,8 @@ class ReviewTabMixin:
         return {
             'counts': counts,
             'can_decide': review.is_open and can_decide(request.user, review),
-            'can_manage': review.is_open and allowed(request.user, 'change', review),
+            'can_manage': review.is_open and can_manage(request.user, review),
+            'can_reopen': review.status == RoundStatusChoices.CANCELLED and can_manage(request.user, review),
             'excel': reports.excel_available(),
         }
 
@@ -219,10 +228,9 @@ class ReviewActionMixin(ConditionalLoginRequiredMixin):
         return review
 
     def get_managed_review(self, request, pk):
-        """The review, for a user who may change it."""
-        require(request, 'netbox_reviews.change_review')
+        """The review, for a user who may edit, cancel and reopen it."""
         review = self.get_review(request, pk, decide_needed=False)
-        if not allowed(request.user, 'change', review):
+        if not can_manage(request.user, review):
             raise PermissionDenied
         return review
 
@@ -424,6 +432,32 @@ class CancelReviewView(ReviewActionMixin, View):
                 messages.success(request, _('The review was canceled.'))
                 return redirect(review.get_absolute_url())
             except ValidationError as error:
+                messages.error(request, error_text(error))
+        return render(request, self.template_name, {'object': review, 'form': form})
+
+
+@register_model_view(Review, 'reopen', path='reopen')
+class ReopenReviewView(ReviewActionMixin, View):
+    """Reopen a canceled review. The same users may do this as may cancel it."""
+    template_name = 'netbox_reviews/review_reopen.html'
+
+    def get(self, request, pk):
+        review = self.get_managed_review(request, pk)
+        # Say so now, not after the user has typed a reason.
+        if problem := reopen_problem(review):
+            messages.error(request, problem)
+            return redirect(review.get_absolute_url())
+        return render(request, self.template_name, {'object': review, 'form': forms.ReopenReviewForm()})
+
+    def post(self, request, pk):
+        review = self.get_managed_review(request, pk)
+        form = forms.ReopenReviewForm(request.POST)
+        if form.is_valid():
+            try:
+                reopen_review(review, request.user, form.cleaned_data['reason'])
+                messages.success(request, _('The review was reopened.'))
+                return redirect(review.get_absolute_url())
+            except (ValidationError, PermissionDenied) as error:
                 messages.error(request, error_text(error))
         return render(request, self.template_name, {'object': review, 'form': form})
 

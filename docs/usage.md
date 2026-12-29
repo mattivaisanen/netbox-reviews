@@ -63,6 +63,11 @@ The object's data is kept with the decision, without passwords and keys.
 It is shown to users who may view the object. The columns and the object's
 name are shown to everyone who may view the review.
 
+**Cancel Review** closes a review without completing it, for example when it
+was opened by mistake. **Reopen Review** continues a canceled review with
+the decisions made so far and the same due date. Both ask for a reason. A
+review cannot be reopened while a newer review of the same objects is open.
+
 An object deleted during the review is reported as *Deleted before the decision*.
 
 ## Follow-ups

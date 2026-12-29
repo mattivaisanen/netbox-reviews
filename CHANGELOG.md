@@ -36,6 +36,8 @@ New:
 - Reviewers are warned about accounts that have not logged on for
   `stale_logon_days`.
 - Policy filters accept custom fields (`cf_...`).
+- Canceled reviews can be reopened, on the page or with the REST API action
+  `reopen`.
 - `sync_timeout` setting, and `manage.py` commands warn about wrong values
   in `configuration.py`.
 - Optional extras `ad` (python-ldap) and `excel` (openpyxl).
@@ -96,6 +98,8 @@ Fixed:
   settings match no source, instead of only "server_uri is not set".
 - A wrong address on Mark Reviewed gave a server error.
 - A failing notice stopped the ones after it and was never sent.
+- Editing and canceling a review now also check that the user is one of its
+  reviewers or may change its policy.
 - A new policy kept one review per object after picking an object type,
   instead of suggesting one per owner.
 
