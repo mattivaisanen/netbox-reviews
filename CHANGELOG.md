@@ -38,6 +38,9 @@ New:
 - Policy filters accept custom fields (`cf_...`).
 - Canceled reviews can be reopened, on the page or with the REST API action
   `reopen`.
+- *Corrected*, *Issue found* and *Remove* can be saved for several selected
+  objects of a review, with one comment, when the policy allows deciding
+  several at once.
 - `sync_timeout` setting, and `manage.py` commands warn about wrong values
   in `configuration.py`.
 - Optional extras `ad` (python-ldap) and `excel` (openpyxl).

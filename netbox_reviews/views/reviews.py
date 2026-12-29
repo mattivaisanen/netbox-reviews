@@ -135,7 +135,7 @@ class ReviewView(ReviewTabMixin, generic.ObjectView):
 
 @register_model_view(Review, 'objects', path='objects')
 class ReviewObjectsView(ReviewTabMixin, generic.ObjectView):
-    """The Objects tab: every object with its decision, filterable, with bulk approve."""
+    """The Objects tab: every object with its decision, filterable, with decisions for several at once."""
     template_name = 'netbox_reviews/review_objects.html'
     tab = ViewTab(label=gettext_lazy('Objects'), badge=lambda review: review.items.count(), weight=500)
 
@@ -173,7 +173,7 @@ class ReviewObjectsView(ReviewTabMixin, generic.ObjectView):
             'q': query,
             'filters': self.FILTERS,
             'fact_labels': reports.fact_labels(instance),
-            'bulk_approve': context['can_decide'] and instance.policy.allow_bulk_approve,
+            'can_bulk_decide': context['can_decide'] and instance.policy.allow_bulk_approve,
         })
         return context
 
@@ -312,8 +312,49 @@ class AddObjectsView(ReviewActionMixin, View):
         return redirect(review.get_absolute_url())
 
 
+class SelectedObjectsMixin(ReviewActionMixin):
+    """Decisions on the objects selected under the Objects tab, when the policy allows several at once."""
+
+    def get_selected(self, request, pk):
+        """The review and its selected objects."""
+        review = self.get_review(request, pk)
+        if not review.policy.allow_bulk_approve:
+            raise PermissionDenied
+        pks = [value for value in request.POST.getlist('pk') if value.isdecimal()]
+        items = review.items.filter(pk__in=pks).order_by('object_repr', 'pk')
+        if not items:
+            messages.warning(request, _('Select at least one object.'))
+        return review, items
+
+    @staticmethod
+    def return_url(request, review):
+        return safe_return_url(request, reverse('plugins:netbox_reviews:review_objects', args=[review.pk]))
+
+    @staticmethod
+    def save_decisions(request, rows, shared=None):
+        """
+        Save each (object, form) row like a decision on a single object. The
+        decision and comment come from `shared` if given, otherwise from the row.
+        """
+        done, failed = 0, []
+        for item, form in rows:
+            data = shared or form.cleaned_data
+            try:
+                decide(item, request.user, data['decision'], data['comment'],
+                       checks=form.check_answers, seen=form.cleaned_data['version'] or None)
+                done += 1
+            except (ValidationError, PermissionDenied) as error:
+                failed.append(f'{item.object_repr} ({error_text(error)})')
+        if done:
+            messages.success(request, ngettext(
+                'Saved {count} decision.', 'Saved {count} decisions.', done).format(count=done))
+        if failed:
+            messages.warning(request, _('These decisions were not saved: '
+                                        '{names}').format(names=', '.join(failed)[:1000]))
+
+
 @register_model_view(Review, 'bulk_approve', path='bulk-approve')
-class BulkApproveView(ReviewActionMixin, View):
+class BulkApproveView(SelectedObjectsMixin, View):
     """
     Decide the ticked objects together, when the policy allows it. Without a
     checklist they are approved at once. With one, a table opens first where
@@ -322,11 +363,7 @@ class BulkApproveView(ReviewActionMixin, View):
     template_name = 'netbox_reviews/review_selected.html'
 
     def post(self, request, pk):
-        review = self.get_review(request, pk)
-        if not review.policy.allow_bulk_approve:
-            raise PermissionDenied
-        pks = [value for value in request.POST.getlist('pk') if value.isdecimal()]
-        items = review.items.filter(pk__in=pks).order_by('object_repr', 'pk')
+        review, items = self.get_selected(request, pk)
         if review.checklist and items:
             return self.decide_rows(request, review, items)
         done, skipped = 0, []
@@ -347,10 +384,6 @@ class BulkApproveView(ReviewActionMixin, View):
                                         '{names}').format(names=', '.join(skipped)[:1000]))
         return redirect(self.return_url(request, review))
 
-    @staticmethod
-    def return_url(request, review):
-        return safe_return_url(request, reverse('plugins:netbox_reviews:review_objects', args=[review.pk]))
-
     def decide_rows(self, request, review, items):
         """Show the table of checklist answers, and save it when it comes back filled in."""
         items = [item for item in items if item.scope_state != ScopeChoices.DELETED]
@@ -364,21 +397,45 @@ class BulkApproveView(ReviewActionMixin, View):
                 'object': review, 'rows': rows, 'checklist': review.checklist,
                 'instructions': review.instructions, 'return_url': self.return_url(request, review),
             })
-        done, failed = 0, []
-        for item, form in rows:
-            try:
-                decide(item, request.user, form.cleaned_data['decision'], form.cleaned_data['comment'],
-                       checks=form.check_answers, seen=form.cleaned_data['version'] or None)
-                done += 1
-            except (ValidationError, PermissionDenied) as error:
-                failed.append(f'{item.object_repr} ({error_text(error)})')
-        if done:
-            messages.success(request, ngettext(
-                'Saved {count} decision.', 'Saved {count} decisions.', done).format(count=done))
-        if failed:
-            messages.warning(request, _('These decisions were not saved: '
-                                        '{names}').format(names=', '.join(failed)[:1000]))
+        self.save_decisions(request, rows)
         return redirect(self.return_url(request, review))
+
+
+@register_model_view(Review, 'bulk_decide', path='bulk-decide')
+class BulkDecideView(SelectedObjectsMixin, View):
+    """
+    Corrected, Issue found or Remove for all selected objects, with one
+    comment. A page asks for the comment and lists the objects first. If the
+    review has a checklist, it is answered there for each object.
+    """
+    template_name = 'netbox_reviews/review_bulk_decide.html'
+
+    def post(self, request, pk):
+        review, items = self.get_selected(request, pk)
+        items = [item for item in items if item.scope_state != ScopeChoices.DELETED]
+        decision = request.POST.get('decision')
+        if decision not in DecisionChoices.NEEDS_COMMENT:
+            raise Http404
+        if not items:
+            return redirect(self.return_url(request, review))
+        filled_in = '_decide' in request.POST
+        data = request.POST if filled_in else None
+        form = forms.BulkDecisionForm(data, initial={'decision': decision})
+        rows = forms.decision_rows(
+            review.checklist, items, 'item', data=data, initial=decision_initial, form_class=forms.ChecklistForm,
+        )
+        # A list, not all() on a generator: every form is checked, so that all mistakes show at once.
+        if filled_in and all([form.is_valid(), *[row.is_valid() for _item, row in rows]]):
+            self.save_decisions(request, rows, shared=form.cleaned_data)
+            return redirect(self.return_url(request, review))
+        return render(request, self.template_name, {
+            'object': review, 'form': form, 'rows': rows, 'checklist': review.checklist,
+            'answers': CheckResultChoices, 'instructions': review.instructions,
+            'decision': dict(DecisionChoices)[decision], 'decision_color': DecisionChoices.colors[decision],
+            'opens_follow_up': decision in DecisionChoices.FOLLOW_UP,
+            'replaced': sum(not item.is_pending for item in items),
+            'return_url': self.return_url(request, review),
+        })
 
 
 @register_model_view(Review, 'complete', path='complete')

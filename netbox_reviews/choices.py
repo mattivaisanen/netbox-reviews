@@ -23,6 +23,8 @@ class DecisionChoices(ChoiceSet):
     DECIDED = (APPROVE, CORRECTED, ISSUE, REMOVE)
     #: Decisions that leave something to do afterwards.
     FOLLOW_UP = (ISSUE, REMOVE)
+    #: Decisions that must say why.
+    NEEDS_COMMENT = (CORRECTED, ISSUE, REMOVE)
 
 
 class CheckResultChoices(ChoiceSet):
