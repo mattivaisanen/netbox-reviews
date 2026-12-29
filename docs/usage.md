@@ -110,6 +110,12 @@ it. Until then:
 | Review status | Per policy: covered objects, on time, overdue. CSV export. |
 | Audit summary | All reviews in a period: printable, CSV, Excel, or an audit pack (ZIP) with every review report. |
 
+The **Upcoming Reviews** dashboard widget lists open reviews by due date,
+then the reviews that open in the next days. A policy that reviews each
+object separately has one row with the number of objects due. In the
+widget's settings, select the days ahead, the maximum number of reviews,
+the policies, and whether to show only your own reviews.
+
 A review's report has a summary table, the timeline of steps, the outcome
 per decision, every object with its decision and checklist, the audit
 trail and signature lines. Its footer carries a SHA-256 checksum of the

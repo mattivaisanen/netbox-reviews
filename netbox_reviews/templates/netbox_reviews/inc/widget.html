@@ -1,15 +1,36 @@
+{% load helpers %}
 {% load i18n %}
-{# Same list markup as NetBox core widgets. #}
+{# Same list markup and spacing as NetBox core widgets. #}
 {% if denied %}
   <p class="text-center text-muted"><i class="mdi mdi-lock-outline"></i> {% trans "You do not have permission to view reviews." %}</p>
 {% else %}
   <div class="list-group list-group-flush">
-    {% for key, label, color, count in totals %}
-      <a href="{% url 'plugins:netbox_reviews:status_report' %}?status={{ key }}{% if mine %}&mine=on{% endif %}"
-         class="list-group-item list-group-item-action px-1 py-2 d-flex justify-content-between align-items-center">
-        <span>{{ label }}</span>
-        <span class="badge text-bg-{% if count %}{{ color }}{% else %}secondary{% endif %}">{{ count }}</span>
+    {% for review in reviews %}
+      <a href="{{ review.url }}" class="list-group-item list-group-item-action px-1 py-2">
+        {# The review on the left, its status and date on the right, or below it when the widget is narrow. #}
+        <div class="d-flex flex-wrap w-100 justify-content-between align-items-center column-gap-2">
+          <span class="text-break">
+            {{ review.name }}{% if review.detail %} <span class="text-muted">{{ review.detail }}</span>{% endif %}
+          </span>
+          <span>
+            <span class="badge text-bg-{{ review.color }} me-1">{{ review.status }}</span>
+            <span class="text-muted">{% if review.planned %}{% trans "Opens" %}{% else %}{% trans "Due" %}{% endif %} {{ review.date|isodate }}</span>
+          </span>
+        </div>
       </a>
+    {% empty %}
+      <div class="list-group-item px-1 py-2 text-center text-muted">
+        <i class="mdi mdi-information-outline"></i>
+        {% blocktrans %}No open reviews, and none planned in the next {{ days }} days.{% endblocktrans %}
+      </div>
     {% endfor %}
+    {# Last row links to the reviews, with the count of those left out by the limit. #}
+    <a href="{% if link_to_mine %}{% url 'plugins:netbox_reviews:my_reviews' %}{% else %}{% url 'plugins:netbox_reviews:review_list' %}{% endif %}"
+       class="list-group-item list-group-item-action px-1 py-2">
+      <div class="d-flex w-100 justify-content-between align-items-center">
+        <span><i class="mdi mdi-clipboard-check-outline"></i> {% if link_to_mine %}{% trans "Open My Reviews" %}{% else %}{% trans "Open the list of reviews" %}{% endif %}</span>
+        {% if more %}<span class="text-muted">{% blocktrans %}{{ more }} more{% endblocktrans %}</span>{% endif %}
+      </div>
+    </a>
   </div>
 {% endif %}

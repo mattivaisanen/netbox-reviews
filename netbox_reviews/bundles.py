@@ -75,11 +75,13 @@ def key_for(policy, obj):
     return f'{policy.bundle_by}:{value if value is not None else "none"}'
 
 
-def bundle_keys(policy):
-    """The keys of every bundle the policy's objects fall into today."""
+def bundle_keys(policy, objects=None):
+    """The keys of every bundle the policy's objects fall into today (only those in `objects`, if given)."""
     covered = covered_objects(policy)
     if covered is None:
         return []
+    if objects is not None:
+        covered = covered.filter(pk__in=objects.values('pk'))
     if policy.bundle_by == BUNDLE_ALL:
         return [''] if covered.exists() else []
     if policy.bundle_by == BUNDLE_OBJECT:
@@ -159,7 +161,7 @@ def facts_for(policy, obj):
 # Opening reviews
 #
 
-def _reviewers(policy, bundle):
+def bundle_reviewers(policy, bundle):
     """Who reviews a bundle: (user, group, NetBox owner). The bundle's own
     reviewer settings (e.g. on a directory group) and owner come first."""
     from users.models import Owner
@@ -173,7 +175,8 @@ def _reviewers(policy, bundle):
     return reviewer, group, owner
 
 
-def _name(policy, bundle_repr, day):
+def review_name(policy, bundle_repr, day):
+    """The name a review gets when it opens on `day`."""
     return f'{policy.name}: {bundle_repr} {day:%Y-%m}' if bundle_repr else f'{policy.name} {day:%Y-%m}'
 
 
@@ -199,11 +202,16 @@ def due_date_for(policy, key, today=None):
     last = Review.objects.filter(
         policy=policy, bundle_key=key, status__in=RoundStatusChoices.SUBMITTED,
     ).order_by('-submitted_at').first()
-    if last is None:
-        if first := _first_review_at(policy, key):
-            return timezone.localdate(first) + timedelta(days=policy.review_days)
-        return policy.first_review_due
-    return timezone.localdate(last.submitted_at) + policy.interval
+    return next_due(policy, last.submitted_at if last else None, None if last else _first_review_at(policy, key))
+
+
+def next_due(policy, submitted_at, first_review_at=None):
+    """The due date after a review submitted at `submitted_at`, or of the first review if that is None."""
+    if submitted_at is not None:
+        return timezone.localdate(submitted_at) + policy.interval
+    if first_review_at:
+        return timezone.localdate(first_review_at) + timedelta(days=policy.review_days)
+    return policy.first_review_due
 
 
 def open_review(policy, key, user=None, due_date=None, name=None, today=None):
@@ -219,14 +227,14 @@ def open_review(policy, key, user=None, due_date=None, name=None, today=None):
     if objects is None or not objects.exists():
         raise ValidationError(_('There are no objects to review.'))
     bundle, bundle_repr = bundle_object(policy, key)
-    reviewer, group, owner = _reviewers(policy, bundle)
+    reviewer, group, owner = bundle_reviewers(policy, bundle)
     content_type = ContentType.objects.get_for_model(policy.object_type.model_class())
     actor = user.get_username() if user else 'system'
     try:
         with transaction.atomic():
             review = Review.objects.create(
                 policy=policy,
-                name=(name or _name(policy, bundle_repr, today))[:200],
+                name=(name or review_name(policy, bundle_repr, today))[:200],
                 bundle_key=key,
                 bundle_type=ContentType.objects.get_for_model(bundle) if bundle is not None else None,
                 bundle_id=bundle.pk if bundle is not None else None,
