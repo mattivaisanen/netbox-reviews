@@ -21,6 +21,7 @@ from ..choices import RoundStatusChoices
 from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, ReviewItem, Source
 from ..notices import review_opened
 from ..sources import connector_for
+from ..sources.config import missing_settings, settings_problems
 from ..sources.jobs import SourceSync
 from ..sources.sync import add_groups, sync_source
 from .reviews import with_progress
@@ -42,7 +43,17 @@ class SourceListView(generic.ObjectListView):
     filterset = filtersets.SourceFilterSet
     filterset_form = forms.SourceFilterForm
     table = tables.SourceTable
+    template_name = 'netbox_reviews/source_list.html'
     actions = (AddObject, BulkExport, BulkDelete)
+
+    def get_extra_context(self, request):
+        return {
+            'settings_problems': settings_problems(),
+            # Only the sources this user may see.
+            'without_settings': [
+                source for source in Source.objects.restrict(request.user, 'view') if missing_settings(source)
+            ],
+        }
 
 
 @register_model_view(Source)

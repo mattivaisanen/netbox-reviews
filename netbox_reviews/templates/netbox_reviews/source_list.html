@@ -1,0 +1,15 @@
+{% extends 'generic/object_list.html' %}
+{% load i18n %}
+
+{% block content %}
+{% for problem in settings_problems %}<div class="alert alert-warning">{{ problem }}</div>{% endfor %}
+{% if without_settings %}
+  {# The inner element keeps the text together: alerts lay out their children side by side. #}
+  <div class="alert alert-warning"><div>
+    {% trans "Sources without connection settings:" %}
+    {% for source in without_settings %}<a href="{{ source.get_absolute_url }}" class="alert-link">{{ source }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+    {% trans "They cannot be synced. Open a source to see what to add." %}
+  </div></div>
+{% endif %}
+{{ block.super }}
+{% endblock content %}

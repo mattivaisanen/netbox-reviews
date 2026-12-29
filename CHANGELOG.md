@@ -93,7 +93,8 @@ Fixed:
 - The Reviews column of the policy list showed an internal name.
 - Text starting with `=`, `+`, `-` or `@` was exported as a formula.
 - A source without connection settings now shows where to add them and which
-  settings match no source, instead of only "server_uri is not set".
+  settings match no source, instead of only "server_uri is not set". The
+  Sources page shows this too, and the form warns before a source is renamed.
 - `import_group_review` saved each new policy first without its filter and
   then again with it. The policy is now saved once, with its filter.
 - `import_group_review` stored custom field data as text, so later changes to
