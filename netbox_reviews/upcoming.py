@@ -4,7 +4,7 @@ The reviews to expect: what the dashboard widget lists.
 - Open reviews, with their due date. They are always listed.
 - Policies that review each object separately have no review to open, so each
   is one row, dated by the first object due in the period.
-- Reviews that wait for follow-ups, with the date their decisions were submitted.
+- Reviews that wait for follow-ups, with their due date too.
 - Planned reviews: those the schedule (bundles.open_due_reviews) opens in the
   period, with their opening date.
 
@@ -27,9 +27,6 @@ from .filters import policy_problem
 from .models import DirectoryGroup, Review, ReviewPolicy
 from .reports import policy_objects, visible
 from .status import can_review_bundle, reviews_for
-
-#: What a row is, and so what its date means.
-OPEN, FOLLOW_UP, PLANNED = range(3)
 
 
 @dataclass(frozen=True)
@@ -60,9 +57,10 @@ class UpcomingReview:
     """One row of the widget."""
     name: str
     url: str
+    #: The due date, or the opening date of a planned review.
     date: date
     status: Status
-    section: int = OPEN
+    planned: bool = False
 
     @property
     def title(self):
@@ -72,7 +70,7 @@ class UpcomingReview:
     @property
     def date_label(self):
         """What the date means."""
-        return {OPEN: _('Due'), FOLLOW_UP: _('Submitted'), PLANNED: _('Opens')}[self.section]
+        return _('Opens') if self.planned else _('Due')
 
 
 def _due_status(due, policy, today):
@@ -96,13 +94,11 @@ def _started_reviews(user, policies, mine, today):
     rows = []
     for review in reviews.select_related('policy'):
         if review.is_open:
-            section, day = OPEN, review.due_date
-            status = _due_status(day, review.policy, today)
+            status = _due_status(review.due_date, review.policy, today)
         else:
-            # The due date no longer matters: the objects are reviewed.
-            section, day = FOLLOW_UP, timezone.localdate(review.submitted_at)
+            # Never overdue: the decisions are submitted, whatever the due date.
             status = _status('follow_up')
-        rows.append(UpcomingReview(review.name, review.get_absolute_url(), day, status, section=section))
+        rows.append(UpcomingReview(review.name, review.get_absolute_url(), review.due_date, status))
     return rows
 
 
@@ -157,7 +153,7 @@ def _planned_reviews(user, policy, mine, today, until):
             continue
         planned.append(UpcomingReview(
             review_name(policy, bundle_repr, opens), policy.get_absolute_url(), opens, _status('planned'),
-            section=PLANNED,
+            planned=True,
         ))
     return planned
 

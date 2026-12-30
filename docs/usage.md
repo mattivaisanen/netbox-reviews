@@ -167,8 +167,9 @@ it. Until then:
 | Audit summary | All reviews in a period: printable, CSV, Excel, or an audit pack (ZIP) with every review report. |
 
 The **Upcoming Reviews** dashboard widget lists open reviews, reviews
-with open follow-ups and the reviews that open in the next days. They
-are sorted by the date shown, earliest first. A policy that reviews each
+with open follow-ups and the reviews that open in the next days. Reviews
+that have started show their due date, and planned reviews the date they
+open. The earliest date comes first. A policy that reviews each
 object separately has one row with the first due date. In the
 widget's settings, select the days ahead, the maximum number of reviews,
 the policies, and whether to show only your own reviews.

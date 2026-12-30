@@ -37,7 +37,7 @@ class UpcomingReviewsTests(TestCase):
         self.assertEqual(
             [(row.name.split(':')[0], row.status.label, row.date - self.today) for row in rows],
             [
-                ('Waiting', 'Follow-ups open', timedelta(0)),
+                ('Waiting', 'Follow-ups open', timedelta(days=-9)),
                 ('Open', 'Due soon', timedelta(days=5)),
                 ('Single', 'Due soon', timedelta(days=10)),
                 ('Next', 'Planned', timedelta(days=20)),
