@@ -10,7 +10,7 @@
         {# One row: status icon and name on the left, date on the right. #}
         <div class="d-flex w-100 justify-content-between align-items-center gap-2" data-review-row>
           <span class="text-truncate">
-            <span class="badge me-1 text-bg-{{ review.status.color }}" role="img" data-bs-toggle="tooltip" title="{{ review.status.label }}: {{ review.status.meaning }}" aria-label="{{ review.status.label }}"><i class="mdi mdi-{{ review.status.icon }}"></i></span>
+            <span class="badge flex-shrink-0 me-1 text-bg-{{ review.status.color }}" role="img" data-bs-toggle="tooltip" title="{{ review.status.label }}: {{ review.status.meaning }}" aria-label="{{ review.status.label }}"><i class="mdi mdi-{{ review.status.icon }}"></i></span>
             <span title="{{ review.name }}">{{ review.title }}</span>
           </span>
           <span class="text-nowrap {% if review.status.color == 'red' %}text-danger{% else %}text-muted{% endif %}" title="{{ review.date_label }}">{{ review.date|date:"SHORT_DATE_FORMAT" }}</span>
@@ -43,6 +43,9 @@
         row.classList.toggle('gap-2', !stacked);
         row.classList.toggle('gap-1', stacked);
         name.classList.toggle('text-truncate', !stacked);
+        // As two columns, so that a name on several lines never continues below the icon.
+        ['d-flex', 'align-items-start', 'column-gap-1'].forEach(cls => name.classList.toggle(cls, stacked));
+        name.children[1].classList.toggle('text-break', stacked);
         date.classList.toggle('small', stacked);
         // Below the name, not below the icon.
         date.style.paddingInlineStart = stacked ? `${name.children[1].offsetLeft - name.offsetLeft}px` : '';
