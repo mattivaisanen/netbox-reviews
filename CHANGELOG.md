@@ -36,6 +36,9 @@ New:
 - Reviewers are warned about accounts that have not logged on for
   `stale_logon_days`.
 - Policy filters accept custom fields (`cf_...`).
+- **Require proof** on a policy or an open review: the review cannot be
+  completed until a document or screenshot is added. The files are kept with
+  the review and listed in its report. `max_proof_mb` sets the maximum size.
 - Canceled reviews can be reopened, on the page or with the REST API action
   `reopen`.
 - *Corrected*, *Issue found* and *Remove* can be saved for several selected

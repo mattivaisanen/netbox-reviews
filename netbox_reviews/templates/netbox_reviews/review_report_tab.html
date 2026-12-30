@@ -38,6 +38,12 @@
         {% for label, count in outcome %}<tr><th scope="row">{{ label }}</th><td>{{ count }}</td></tr>{% endfor %}
       </table>
     </div>
+    {% if proof %}
+      <div class="card">
+        <h2 class="card-header">{% trans "Proof" %}</h2>
+        {% include 'netbox_reviews/inc/proof_list.html' %}
+      </div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

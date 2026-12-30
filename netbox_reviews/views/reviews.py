@@ -130,6 +130,7 @@ class ReviewView(ReviewTabMixin, generic.ObjectView):
             (step, reports.as_text(when), by) for step, when, by in reports.review_timeline(instance)
         ]
         context['reviewers'] = reports.reviewers_text(instance)
+        context['proof'] = instance.proof.all()
         return context
 
 
@@ -203,6 +204,7 @@ class ReviewReportTabView(ReviewTabMixin, generic.ObjectView):
             'summary': [(label, reports.as_text(value)) for label, value in reports.review_summary(instance)],
             'timeline': [(step, reports.as_text(when), by) for step, when, by in reports.review_timeline(instance)],
             'outcome': reports.review_outcome(instance),
+            'proof': instance.proof.all(),
         })
         return context
 
@@ -256,7 +258,7 @@ class ContinueView(ReviewActionMixin, View):
 
 @register_model_view(Review, 'edit')
 class ReviewEditView(ReviewActionMixin, View):
-    """Change an open review's name, due date or reviewers. Every change is in the audit trail."""
+    """Change an open review's name, due date, reviewers or proof setting. Every change is in the audit trail."""
     template_name = 'netbox_reviews/review_edit.html'
 
     def _review(self, request, pk):
@@ -267,23 +269,28 @@ class ReviewEditView(ReviewActionMixin, View):
 
     def get(self, request, pk):
         review = self._review(request, pk)
-        form = forms.ReviewEditForm(initial={
+        form = forms.ReviewEditForm(review, initial={
             'name': review.name, 'due_date': review.due_date, 'reviewer': review.reviewer_id,
             'reviewer_group': review.reviewer_group_id, 'owner': review.owner_id,
+            'require_proof': review.require_proof,
         })
         return render(request, self.template_name, {'object': review, 'form': form})
 
     def post(self, request, pk):
         review = self._review(request, pk)
-        form = forms.ReviewEditForm(request.POST)
+        form = forms.ReviewEditForm(review, request.POST)
         if not form.is_valid():
             return render(request, self.template_name, {'object': review, 'form': form})
         changes = []
         review.snapshot()
-        for name in ('name', 'due_date', 'reviewer', 'reviewer_group', 'owner'):
+        for name in ('name', 'due_date', 'reviewer', 'reviewer_group', 'owner', 'require_proof'):
             old, new = getattr(review, name), form.cleaned_data[name]
             if old != new:
-                changes.append(f'{review._meta.get_field(name).verbose_name}: {old or "-"} → {new or "-"}')
+                before, after = (
+                    (_('Yes') if value else _('No')) if isinstance(value, bool) else value or '-'
+                    for value in (old, new)
+                )
+                changes.append(f'{review._meta.get_field(name).verbose_name}: {before} → {after}')
                 setattr(review, name, new)
         if changes:
             with transaction.atomic():
@@ -444,18 +451,19 @@ class CompleteReviewView(ReviewActionMixin, View):
     template_name = 'netbox_reviews/review_complete.html'
 
     def _context(self, review, form):
-        return {'object': review, 'form': form, 'counts': review.counts()}
+        return {'object': review, 'form': form, 'counts': review.counts(), 'proof': review.proof.all()}
 
     def get(self, request, pk):
         review = self.get_review(request, pk)
-        return render(request, self.template_name, self._context(review, forms.CompleteReviewForm()))
+        return render(request, self.template_name, self._context(review, forms.CompleteReviewForm(review)))
 
     def post(self, request, pk):
         review = self.get_review(request, pk)
-        form = forms.CompleteReviewForm(request.POST)
+        form = forms.CompleteReviewForm(review, request.POST, request.FILES)
         if form.is_valid():
             try:
-                complete_review(review, request.user, form.cleaned_data['comment'])
+                complete_review(review, request.user, form.cleaned_data['comment'],
+                                proof=form.cleaned_data.get('proof', ()))
                 if review.status == RoundStatusChoices.COMPLETED:
                     messages.success(request, _('The review was completed.'))
                 else:
@@ -701,7 +709,7 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
     def post(self, request):
         require(request, 'netbox_reviews.change_reviewitem')
         content_type, model = self._model(request)
-        form = forms.MarkReviewedForm(model, request.user, request.POST)
+        form = forms.MarkReviewedForm(model, request.user, request.POST, request.FILES)
         if not form.is_valid():
             return render(request, self.template_name, self._context(request, content_type, model, form))
 
@@ -711,6 +719,7 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
         covered = covered_objects(policy)
         covered_pks = set(covered.filter(pk__in=chosen).values_list('pk', flat=True)) if covered is not None else set()
         row_forms = {obj.pk: row for obj, row in form.rows}
+        proof = form.cleaned_data.get('proof', ())
         done, skipped = 0, 0
         for obj in objects:
             answers = row_forms.get(obj.pk, form)
@@ -718,14 +727,16 @@ class MarkReviewedView(ConditionalLoginRequiredMixin, View):
                 skipped += 1
                 continue
             try:
-                record_review(
+                item = record_review(
                     policy, obj, request.user, answers.cleaned_data['decision'], answers.cleaned_data['comment'],
-                    checks=answers.check_answers,
+                    checks=answers.check_answers, proof=proof,
                 )
             except PermissionDenied:
                 # The user's permission covers only some reviews, not this one.
                 skipped += 1
                 continue
+            # The other objects share the files saved for the first one.
+            proof = list(item.review.proof.all())
             done += 1
         skipped += len(chosen) - objects.count()
 

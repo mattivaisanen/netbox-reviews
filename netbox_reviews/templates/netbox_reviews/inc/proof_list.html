@@ -1,0 +1,16 @@
+{% load helpers %}
+{% load i18n %}
+{# The files added to a review as proof. can_remove: show the buttons that remove them. #}
+<ul class="list-group list-group-flush">
+  {% for file in proof %}
+    <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+      <div class="text-break">
+        <a href="{{ file.get_absolute_url }}" target="_blank">{{ file.name }}</a>
+        <div class="small text-secondary">{{ file.size|filesizeformat }} · {{ file.added_by|placeholder }} · {{ file.added_at|isodatetime }}</div>
+      </div>
+      {% if can_remove %}
+        <a href="{% url 'plugins:netbox_reviews:review_proof_remove' pk=object.pk proof_pk=file.pk %}" class="btn btn-sm btn-outline-danger" aria-label="{% blocktrans with name=file.name %}Remove {{ name }}{% endblocktrans %}"><i class="mdi mdi-trash-can-outline" aria-hidden="true"></i></a>
+      {% endif %}
+    </li>
+  {% endfor %}
+</ul>

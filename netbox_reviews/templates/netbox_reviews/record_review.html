@@ -6,7 +6,7 @@
 {% block title %}{% trans "Mark Reviewed" %}{% endblock %}
 
 {% block content %}
-<form method="post" class="form-object-edit mt-3">
+<form method="post" class="form-object-edit mt-3"{% if form.is_multipart %} enctype="multipart/form-data"{% endif %}>
   {% csrf_token %}
   <input type="hidden" name="object_type" value="{{ content_type.pk }}">
   <input type="hidden" name="return_url" value="{{ return_url }}">
@@ -67,6 +67,7 @@
       {% render_field form.comment %}
     </div>
   {% endif %}
+  {% if form.proof %}<div class="field-group my-3">{% render_field form.proof %}</div>{% endif %}
   {% if form.non_field_errors or form.pk.errors %}
     <div class="alert alert-danger">{{ form.non_field_errors }}{{ form.pk.errors }}</div>
   {% endif %}

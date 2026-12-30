@@ -72,6 +72,14 @@
     </tbody>
   </table>
 
+  {% if proof %}
+    <h2>{% trans "Proof" %}</h2>
+    <table>
+      <thead><tr>{% for title in proof_header %}<th>{{ title }}</th>{% endfor %}</tr></thead>
+      {% for row in proof %}<tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}
+    </table>
+  {% endif %}
+
   <h2>{% trans "Audit trail" %}</h2>
   <table>
     <thead><tr><th>{% trans "Time" %}</th><th>{% trans "By" %}</th><th>{% trans "Action" %}</th><th>{% trans "Detail" %}</th></tr></thead>

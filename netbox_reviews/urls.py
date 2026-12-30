@@ -3,6 +3,7 @@ from django.urls import include, path
 from utilities.urls import get_model_urls
 
 from . import views  # noqa: F401 (registers the model views)
+from .views.proof import ProofFileView, RemoveProofView
 from .views.reports import AuditSummaryView, MyReviewsView, StatusReportView
 from .views.reviews import MarkReviewedView
 from .views.utils import MovedView
@@ -25,6 +26,8 @@ urlpatterns = [
     *model_urls('accounts', 'directoryaccount'),
     *model_urls('memberships', 'directorymembership'),
 
+    path('reviews/<int:pk>/proof/<int:proof_pk>/', ProofFileView.as_view(), name='review_proof'),
+    path('reviews/<int:pk>/proof/<int:proof_pk>/remove/', RemoveProofView.as_view(), name='review_proof_remove'),
     path('mark-reviewed/', MarkReviewedView.as_view(), name='record_review'),
     # Addresses used up to 0.1.0. What had an ID under history/ is now a decision.
     path('history/', MovedView.as_view(pattern_name='plugins:netbox_reviews:review_list')),

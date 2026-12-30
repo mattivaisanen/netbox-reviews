@@ -120,6 +120,8 @@ class EventActionChoices(ChoiceSet):
     FOLLOW_UP_CLOSED = 'follow_up_closed'
     STATUS_CHANGED = 'status_changed'
     REVIEWERS = 'reviewers'
+    PROOF_ADDED = 'proof_added'
+    PROOF_REMOVED = 'proof_removed'
     IMPORTED = 'imported'
 
     CHOICES = (
@@ -135,6 +137,8 @@ class EventActionChoices(ChoiceSet):
         (FOLLOW_UP_CLOSED, _('Follow-up closed')),
         (STATUS_CHANGED, _('Status changed')),
         (REVIEWERS, _('Reviewers changed')),
+        (PROOF_ADDED, _('Proof added')),
+        (PROOF_REMOVED, _('Proof removed')),
         (IMPORTED, _('Imported')),
     )
 

@@ -19,7 +19,16 @@ from ..choices import (
     SourceKindChoices,
 )
 from ..filters import reviewable_types
-from ..models import DirectoryAccount, DirectoryGroup, DirectoryMembership, Review, ReviewItem, ReviewPolicy, Source
+from ..models import (
+    DirectoryAccount,
+    DirectoryGroup,
+    DirectoryMembership,
+    Review,
+    ReviewItem,
+    ReviewPolicy,
+    ReviewProof,
+    Source,
+)
 
 
 def object_types():
@@ -38,7 +47,7 @@ class ReviewPolicySerializer(NetBoxModelSerializer):
             'id', 'url', 'display_url', 'display', 'name', 'description', 'object_type', 'filter', 'bundle_by',
             'columns', 'interval_days', 'review_days', 'due_soon_days', 'reminder_days', 'first_review_due',
             'reviewer_group', 'escalation_group', 'allow_bulk_approve', 'block_self_review', 'checklist',
-            'instructions', 'control_reference', 'follow_up_days', 'retired_statuses', 'enabled',
+            'require_proof', 'instructions', 'control_reference', 'follow_up_days', 'retired_statuses', 'enabled',
             'review_count', 'tags', 'custom_fields', 'created', 'last_updated',
         )
         brief_fields = ('id', 'url', 'display', 'name', 'description')
@@ -51,6 +60,21 @@ class ReviewPolicySerializer(NetBoxModelSerializer):
         return super().to_internal_value(data)
 
 
+class ReviewProofSerializer(serializers.ModelSerializer):
+    """A file added to a review as proof. `url` opens it, also with an API token."""
+    url = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = ReviewProof
+        fields = ('id', 'url', 'name', 'size', 'sha256', 'added_by', 'added_at')
+        read_only_fields = fields
+
+    def get_url(self, obj) -> str:
+        # Event rules serialize without a request.
+        request = self.context.get('request')
+        return request.build_absolute_uri(obj.get_absolute_url()) if request else obj.get_absolute_url()
+
+
 class ReviewSerializer(ValidatedModelSerializer):
     """A review (round). Opened on schedule or from a policy's page; read here."""
     url = serializers.HyperlinkedIdentityField(view_name='plugins-api:netbox_reviews-api:review-detail')
@@ -59,6 +83,7 @@ class ReviewSerializer(ValidatedModelSerializer):
     reviewer = UserSerializer(nested=True, read_only=True)
     reviewer_group = GroupSerializer(nested=True, read_only=True)
     owner = OwnerSerializer(nested=True, read_only=True)
+    proof = ReviewProofSerializer(many=True, read_only=True)
     counts = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
@@ -66,7 +91,8 @@ class ReviewSerializer(ValidatedModelSerializer):
         fields = (
             'id', 'url', 'display', 'name', 'policy', 'bundle_key', 'bundle_repr', 'status', 'due_date', 'data_as_of',
             'opened_by', 'submitted_at', 'submitted_by', 'completed_at', 'completed_by', 'closing_comment',
-            'checklist', 'reviewer', 'reviewer_group', 'owner', 'imported_from', 'counts', 'created', 'last_updated',
+            'checklist', 'require_proof', 'proof', 'reviewer', 'reviewer_group', 'owner', 'imported_from', 'counts',
+            'created', 'last_updated',
         )
         read_only_fields = fields
         brief_fields = ('id', 'url', 'display', 'name', 'status', 'due_date')
@@ -128,6 +154,8 @@ class MarkReviewedSerializer(serializers.Serializer):
     checks = serializers.ListField(
         child=serializers.ChoiceField(choices=CheckResultChoices), required=False, default=list,
     )
+    # Files, sent as multipart/form-data.
+    proof = serializers.ListField(child=serializers.FileField(), required=False, default=list)
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
@@ -141,9 +169,10 @@ class MarkReviewedSerializer(serializers.Serializer):
 
 
 class CloseSerializer(serializers.Serializer):
-    """Input of complete/ (comment), cancel/ and reopen/ (reason)."""
+    """Input of complete/ (comment, and proof as multipart/form-data), cancel/ and reopen/ (reason)."""
     comment = serializers.CharField(required=False, allow_blank=True, default='')
     reason = serializers.CharField(required=False, allow_blank=True, default='')
+    proof = serializers.ListField(child=serializers.FileField(), required=False, default=list)
 
 
 class ReviewStatusSerializer(serializers.Serializer):

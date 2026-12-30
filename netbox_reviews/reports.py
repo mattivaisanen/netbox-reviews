@@ -21,6 +21,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.text import slugify
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _lazy
 
 from .choices import (
     DecisionChoices,
@@ -265,6 +266,16 @@ def review_outcome(review):
     return rows
 
 
+PROOF_HEADER = (_lazy('File'), _lazy('Size (bytes)'), _lazy('Added by'), _lazy('Added'), 'SHA-256')
+
+
+def proof_rows(review):
+    """One row per file added as proof."""
+    return [
+        (proof.name, proof.size, proof.added_by, _local(proof.added_at), proof.sha256) for proof in review.proof.all()
+    ]
+
+
 def _follow_up_text(item):
     if item.follow_up == FollowUpChoices.OPEN:
         return _('Open')
@@ -332,6 +343,8 @@ def review_report_context(review, user):
         'header': item_header(review),
         'rows': [[as_text(value) for value in row] for row in rows],
         'decision_column': len(item_header(review)) - 6,
+        'proof_header': PROOF_HEADER,
+        'proof': [[as_text(value) for value in row] for row in proof_rows(review)],
         'events': review.events.all(),
         'checksum': checksum(rows),
         'generated': timezone.now(),
@@ -350,7 +363,7 @@ def review_csv(review):
 
 
 def review_xlsx(review):
-    """The review as an Excel workbook: Summary, Objects, Checklist and Audit trail sheets."""
+    """The review as an Excel workbook: Summary, Objects, Checklist, Proof and Audit trail sheets."""
     summary = [*review_summary(review), ('', '')]
     summary += [(step, when if not by else f'{as_text(when)} ({by})') for step, when, by in review_timeline(review)]
     summary += [('', ''), *review_outcome(review)]
@@ -366,6 +379,8 @@ def review_xlsx(review):
             for event in review.events.all()
         ]),
     ]
+    if proof := proof_rows(review):
+        sheets.insert(1, (_('Proof'), PROOF_HEADER, proof))
     if review.checklist:
         sheets.insert(1, (_('Checklist'), check_header, check_rows))
     return workbook_bytes(summary, sheets)

@@ -11,5 +11,11 @@
   {% else %}
     <p class="mt-3">{% trans "After you complete the review, the decisions cannot be changed. The report is then ready for the auditor." %}</p>
   {% endif %}
+  {% if proof %}
+    <div class="card">
+      <h2 class="card-header">{% trans "Proof Already Added" %}</h2>
+      {% include 'netbox_reviews/inc/proof_list.html' %}
+    </div>
+  {% endif %}
 {% endblock %}
 {% block submit %}{% if counts.follow_up_open %}{% trans "Submit Decisions" %}{% else %}{% trans "Complete review" %}{% endif %}{% endblock %}
