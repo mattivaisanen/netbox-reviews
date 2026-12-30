@@ -49,3 +49,11 @@ Under `/api/plugins/reviews/`: `policies`, `reviews` (actions `complete`,
 `cancel` and `reopen`), `review-objects` (action `decide`; a `POST` records a
 one-object review for per-object policies), `sources` (action `sync`),
 `groups`, `accounts`, `memberships` and `status`.
+
+When proof is required, send the files with `complete`, or with the `POST` to
+`review-objects`, as `multipart/form-data` in the field `proof`:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" -F "proof=@evidence.pdf" \
+  https://netbox.example.com/api/plugins/reviews/reviews/1/complete/
+```

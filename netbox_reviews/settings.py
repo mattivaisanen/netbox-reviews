@@ -19,6 +19,7 @@ RULES = {
         lambda value: isinstance(value, (list, tuple)) and all(isinstance(line, str) for line in value),
         'a list of texts',
     ),
+    'max_proof_mb': (lambda value: type(value) is int and value > 0, 'a whole number of megabytes above 0'),
 }
 
 

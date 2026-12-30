@@ -35,6 +35,8 @@ class NetBoxReviewsConfig(PluginConfig):
         'sync_timeout': 1800,
         # Signature lines at the end of the printable review report.
         'signature_lines': ['Reviewer, date', 'Approved by, date'],
+        # The largest file, in megabytes, that can be added to a review as proof.
+        'max_proof_mb': 10,
     }
 
     template_extensions = 'template_content.template_extensions'

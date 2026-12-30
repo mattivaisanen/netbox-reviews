@@ -40,6 +40,7 @@ class ReviewPolicyTable(NetBoxTable):
     escalation_group = tables.Column(linkify=True)
     enabled = columns.BooleanColumn()
     allow_bulk_approve = columns.BooleanColumn(verbose_name=_('Decide several at once'))
+    require_proof = columns.BooleanColumn(verbose_name=_('Require proof'))
     # Counted as review_count: "reviews" on the model is the relation itself. The column keeps its
     # name, so saved table settings still show it.
     reviews = columns.LinkedCountColumn(
@@ -57,7 +58,7 @@ class ReviewPolicyTable(NetBoxTable):
         fields = (
             'pk', 'id', 'name', 'description', 'object_type', 'filter', 'bundle_by', 'interval_days', 'review_days',
             'due_soon_days', 'first_review_due', 'reviewer_group', 'escalation_group', 'allow_bulk_approve',
-            'control_reference', 'enabled', 'reviews', 'tags', 'created', 'last_updated',
+            'require_proof', 'control_reference', 'enabled', 'reviews', 'tags', 'created', 'last_updated',
         )
         default_columns = (
             'pk', 'name', 'object_type', 'bundle_by', 'interval_days', 'reviewer_group', 'control_reference',

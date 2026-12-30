@@ -1,0 +1,5 @@
+{% extends 'netbox_reviews/form_page.html' %}
+{% load i18n %}
+{% block title %}{% blocktrans with name=object %}Add Proof to {{ name }}{% endblocktrans %}{% endblock %}
+{% block intro %}<p class="text-secondary">{% trans "The files can be removed until the decisions are submitted. After that, they are kept with the review." %}</p>{% endblock %}
+{% block submit %}{% trans "Add Proof" %}{% endblock %}

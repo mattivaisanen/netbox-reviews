@@ -17,6 +17,8 @@ tells the reviewers, who go through the list and decide about each item.
 - **Reviews** open on schedule, grouped for example by owner or site.
 - **Decisions** are *Approve*, *Corrected*, *Issue found* or *Remove*. The
   last two stay open until someone has dealt with them.
+- **Proof**: a policy can require a document or screenshot before a review is
+  completed.
 - **Access reviews** read groups and members from Active Directory. The
   plugin never changes the directory.
 - **Notices** in NetBox when a review opens, is due soon or is late, also
@@ -91,7 +93,8 @@ python manage.py migrate netbox_reviews zero
 
 Remove `netbox_reviews` from `PLUGINS` and `PLUGINS_CONFIG`, restart
 NetBox and its worker, then `pip uninstall netbox-reviews`. Journal
-entries stay on the reviewed objects.
+entries stay on the reviewed objects. Files added as proof stay in the folder
+`netbox-reviews` of NetBox's media storage; delete it if they are not needed.
 
 ## Documentation
 

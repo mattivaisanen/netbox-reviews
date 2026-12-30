@@ -11,10 +11,17 @@ changing them.
 | `stale_logon_days` | `90` | When reviewing a member, warn if the account has not logged on in this many days. |
 | `sync_timeout` | `1800` | Seconds one sync of a source may take. Raise it for very large directories. |
 | `signature_lines` | `['Reviewer, date', 'Approved by, date']` | Signature lines at the end of a printed review report. Empty list: none. |
+| `max_proof_mb` | `10` | Maximum size in megabytes of a file added to a review as proof. The web server in front of NetBox can have a lower limit. |
 | `sources` | `{}` | Connection settings per source, below. |
 
 A wrong value is reported by `manage.py` commands such as `migrate`, and the
 default is used instead. Everything else is set per policy in NetBox.
+
+## Proof files
+
+Files added to reviews as proof are stored in the folder `netbox-reviews` of
+NetBox's media storage. Include the media storage in your backups: the
+database holds only the file names and checksums.
 
 ## Sources
 

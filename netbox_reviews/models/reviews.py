@@ -7,6 +7,7 @@ Review policies, reviews and their objects.
 - A Review is one round: a fixed set of objects, opened, decided object by
   object, submitted, and completed once its follow-ups are closed. Its
   objects are ReviewItems.
+- ReviewProof is a document or screenshot added to a review as proof.
 - ReviewEvent is the review's audit trail: who did what, when.
 
 Nothing that can be computed is stored: due dates and statuses of objects
@@ -17,12 +18,16 @@ deleted. Foreign keys to NetBox's own tables use db_constraint=False, so
 leftover tables never block deleting a user or group.
 """
 from datetime import timedelta
+from pathlib import PurePath
+from uuid import uuid4
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -142,6 +147,10 @@ class ReviewPolicy(NetBoxModel):
         verbose_name=_('checklist'), default=list, blank=True,
         help_text=_('The reviewer must answer these items for each object.'),
     )
+    require_proof = models.BooleanField(
+        verbose_name=_('require proof'), default=False,
+        help_text=_('A review cannot be completed until a document or screenshot is added as proof.'),
+    )
     control_reference = models.CharField(
         verbose_name=_('control reference'), max_length=200, blank=True,
         help_text=_('The control or requirement that this policy covers, as named by your auditor. It is '
@@ -252,6 +261,10 @@ class Review(NotificationsMixin, ChangeLoggedModel):
     # change what was reviewed.
     checklist = models.JSONField(verbose_name=_('checklist'), default=list, blank=True)
     instructions = models.TextField(verbose_name=_('instructions'), blank=True)
+    require_proof = models.BooleanField(
+        verbose_name=_('require proof'), default=False,
+        help_text=_('The review cannot be completed until a document or screenshot is added as proof.'),
+    )
     reviewer = models.ForeignKey(
         to=settings.AUTH_USER_MODEL, verbose_name=_('reviewer'), on_delete=models.SET_NULL, null=True, blank=True,
         db_constraint=False, related_name='+',
@@ -330,6 +343,11 @@ class Review(NotificationsMixin, ChangeLoggedModel):
     def pending_items(self):
         """Objects still waiting for a decision, in review order."""
         return self.items.filter(decision=DecisionChoices.PENDING).exclude(scope_state__in=ScopeChoices.GONE)
+
+    @property
+    def lacks_proof(self):
+        """True if proof is required and none was added yet."""
+        return self.require_proof and not self.proof.exists()
 
     def get_checks(self):
         return list(self.checklist or ())
@@ -469,6 +487,49 @@ class ReviewItem(ChangeLoggedModel):
         # A failed checklist item means the object was not fine as it was.
         if self.decision == DecisionChoices.APPROVE and self.failed_checks:
             raise ValidationError({'decision': _('You cannot select Approve because a checklist item failed.')})
+
+
+def proof_path(proof, filename):
+    """Where a file is stored: under a random name, because the address of a media file is its only protection."""
+    return f'netbox-reviews/{uuid4().hex}{PurePath(filename).suffix.lower()}'
+
+
+class ReviewProof(models.Model):
+    """A document or screenshot added to a review as proof. It can be removed until the decisions are submitted."""
+    review = models.ForeignKey(
+        to=Review, verbose_name=_('review'), on_delete=models.CASCADE, related_name='proof',
+    )
+    # Objects marked reviewed together share one file.
+    file = models.FileField(verbose_name=_('file'), upload_to=proof_path)
+    name = models.CharField(verbose_name=_('name'), max_length=255)
+    size = models.PositiveBigIntegerField(verbose_name=_('size'))
+    # Shown in reports, so that a file can be matched to the one that was uploaded.
+    sha256 = models.CharField(verbose_name=_('SHA-256'), max_length=64)
+    added_by = models.CharField(verbose_name=_('added by'), max_length=150, blank=True)
+    added_at = models.DateTimeField(verbose_name=_('added'), default=timezone.now)
+
+    class Meta:
+        ordering = ('added_at', 'pk')
+        verbose_name = _('proof')
+        verbose_name_plural = _('proof')
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        return reverse('plugins:netbox_reviews:review_proof', args=[self.review_id, self.pk])
+
+
+@receiver(post_delete, sender=ReviewProof)
+def delete_proof_file(instance, **kwargs):
+    """Delete the file with its last row, also when the whole review is deleted."""
+    storage, name = instance.file.storage, instance.file.name
+
+    def delete():
+        if not ReviewProof.objects.filter(file=name).exists():
+            storage.delete(name)
+
+    transaction.on_commit(delete)
 
 
 class ReviewEvent(models.Model):

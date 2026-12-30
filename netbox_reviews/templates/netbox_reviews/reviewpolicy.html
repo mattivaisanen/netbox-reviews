@@ -32,6 +32,7 @@
         <tr><th scope="row">{% trans "Reminders" %}</th><td>{% if object.reminder_days %}{% blocktrans with days=object.reminder_days|join:", " %}{{ days }} days before due{% endblocktrans %}{% else %}{{ ''|placeholder }}{% endif %}</td></tr>
         <tr><th scope="row">{% trans "Reviewer group" %}</th><td>{{ object.reviewer_group|linkify|placeholder }}</td></tr>
         <tr><th scope="row">{% trans "Escalation group" %}</th><td>{{ object.escalation_group|linkify|placeholder }}</td></tr>
+        <tr><th scope="row">{% trans "Require proof" %}</th><td>{% checkmark object.require_proof %}</td></tr>
         <tr><th scope="row">{% trans "Decide several at once" %}</th><td>{% checkmark object.allow_bulk_approve %}</td></tr>
         <tr><th scope="row">{% trans "Users cannot review their own access" %}</th><td>{% checkmark object.block_self_review %}</td></tr>
         <tr><th scope="row">{% trans "Follow-up reported after" %}</th><td>{% blocktrans with days=object.follow_up_days %}{{ days }} days{% endblocktrans %}</td></tr>

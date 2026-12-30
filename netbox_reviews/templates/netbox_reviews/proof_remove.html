@@ -1,0 +1,6 @@
+{% extends 'netbox_reviews/form_page.html' %}
+{% load i18n %}
+{% block title %}{% trans "Remove Proof" %}{% endblock %}
+{% block intro %}<p>{% blocktrans with name=proof.name %}Remove <strong>{{ name }}</strong> from this review? The file is deleted. The audit trail keeps its name.{% endblocktrans %}</p>{% endblock %}
+{% block submit_class %}btn-red{% endblock %}
+{% block submit %}{% trans "Remove Proof" %}{% endblock %}

@@ -35,6 +35,8 @@ How the plugin is put together, and why.
   answers, facts (data shown to the reviewer) and follow-up. Was `Review`
   before 0.2.0 (migration 0005 renames it; 0006 wraps old rows in
   completed one-object reviews).
+- `ReviewProof`: a file added to a review as proof. Objects marked reviewed
+  together share one stored file, which is deleted with its last row.
 - `ReviewEvent`: the audit trail, append-only.
 - `Source`, `DirectoryGroup`, `DirectoryAccount`, `DirectoryMembership`:
   data read from directories. A removed membership keeps its row with
@@ -54,6 +56,7 @@ How the plugin is put together, and why.
 | `jobs.py` | The daily system job: open due reviews, scope checks, follow-ups, notices. |
 | `filters.py` | A policy's filter: the model's own FilterSet on the stored query string. |
 | `conditions.py` | The same filter as rows for the policy form, and back to text. |
+| `proof.py` | Which files are accepted as proof, and storing them. |
 | `reports.py` | Report rows, checksum, CSV/Excel, audit pack. |
 | `sources/` | Connector interface (`__init__.py`), AD connector (`ad.py`), settings (`config.py`), sync into the directory tables (`sync.py`), sync jobs. |
 | `settings.py` | Reads and checks `PLUGINS_CONFIG`. |
@@ -138,6 +141,14 @@ review naming nobody is open to anyone with the permission.
 
 Editing, canceling and reopening (`status.can_manage`) need `change_review`, plus
 either the right to decide in the review or `change` on its policy.
+
+## Proof files
+
+NetBox's media view checks permissions only for its own folders. Any signed-in
+user who knows the address of a plugin's file can open it. So the stored names
+are random, and pages and the REST API link to `ProofFileView`, which checks
+that the user may view the review. Files that could run scripts in the browser
+are not accepted.
 
 ## Why there are no findings or exceptions
 
