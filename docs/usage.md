@@ -166,9 +166,9 @@ it. Until then:
 | Review status | Per policy: covered objects, on time, overdue. CSV export. |
 | Audit summary | All reviews in a period: printable, CSV, Excel, or an audit pack (ZIP) with every review report. |
 
-The **Upcoming Reviews** dashboard widget lists open reviews by due date,
-then reviews with open follow-ups, then the reviews that open in the next
-days. A policy that reviews each
+The **Upcoming Reviews** dashboard widget lists open reviews, reviews
+with open follow-ups and the reviews that open in the next days. They
+are sorted by the date shown, earliest first. A policy that reviews each
 object separately has one row with the first due date. In the
 widget's settings, select the days ahead, the maximum number of reviews,
 the policies, and whether to show only your own reviews.

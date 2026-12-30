@@ -64,8 +64,8 @@ Changed:
 - My Reviews also lists reviews that wait for follow-ups.
 - The dashboard widget lists open reviews, reviews with open follow-ups
   and planned reviews with their dates, instead of counting objects. An
-  icon shows the status. Days ahead, maximum number of reviews and review
-  policies can be set.
+  icon shows the status, and the earliest date comes first. Days ahead,
+  maximum number of reviews and review policies can be set.
 - Existing reviews become completed one-object reviews, and existing
   policies keep reviewing one object at a time. Results *Confirmed* and
   *Issues found* are now *Approve* and *Issue found*.
