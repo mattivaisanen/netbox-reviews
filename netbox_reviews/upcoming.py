@@ -1,12 +1,14 @@
 """
 The reviews to expect: what the dashboard widget lists.
 
-- Open reviews, by due date. They are always listed, overdue ones first.
+- Open reviews, with their due date. They are always listed.
 - Policies that review each object separately have no review to open, so each
   is one row, dated by the first object due in the period.
-- Reviews that wait for follow-ups, longest waiting first.
+- Reviews that wait for follow-ups, with the date their decisions were submitted.
 - Planned reviews: those the schedule (bundles.open_due_reviews) opens in the
-  period, by opening date.
+  period, with their opening date.
+
+The rows are sorted by that date, earliest first.
 
 Users only see reviews, policies and objects they may view.
 """
@@ -26,7 +28,7 @@ from .models import DirectoryGroup, Review, ReviewPolicy
 from .reports import policy_objects, visible
 from .status import can_review_bundle, reviews_for
 
-#: The parts of the list, in the order they are shown.
+#: What a row is, and so what its date means.
 OPEN, FOLLOW_UP, PLANNED = range(3)
 
 
@@ -161,7 +163,8 @@ def _planned_reviews(user, policy, mine, today, until):
 
 
 def upcoming_reviews(user, days, policy_ids=(), mine=False):
-    """[UpcomingReview]: what is open, what waits for follow-ups, then what opens in the next `days` days."""
+    """[UpcomingReview]: what is open, what waits for follow-ups and what opens in the next `days` days,
+    earliest date first."""
     today = timezone.localdate()
     until = today + timedelta(days=days)
     policies = ReviewPolicy.objects.restrict(user, 'view').select_related('object_type', 'reviewer_group')
@@ -177,4 +180,4 @@ def upcoming_reviews(user, days, policy_ids=(), mine=False):
                 rows.append(row)
         else:
             rows.extend(_planned_reviews(user, policy, mine, today, until))
-    return sorted(rows, key=lambda row: (row.section, row.date, row.name))
+    return sorted(rows, key=lambda row: (row.date, row.name))
