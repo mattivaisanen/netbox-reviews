@@ -1,46 +1,39 @@
 {% load helpers %}
 {% load i18n %}
 {# The Reviews panel on an object's page (template_content.ReviewsPanel). #}
+{# Rows instead of a table: the card is often half a page wide, and the text wraps so that the button always fits. #}
 <div class="card">
   <h2 class="card-header">{% trans "Reviews" %}</h2>
-  <table class="table table-hover">
-    <thead>
-      <tr>
-        <th>{% trans "Policy" %}</th>
-        <th>{% trans "Last reviewed" %}</th>
-        <th>{% trans "Due" %}</th>
-        <th>{% trans "Status" %}</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for state in states %}
-        <tr>
-          <td>{{ state.policy|linkify }}</td>
-          <td>
+  <div class="list-group list-group-flush">
+    {% for state in states %}
+      <div class="list-group-item d-flex align-items-center gap-3">
+        <div class="flex-fill text-break overflow-hidden">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            {{ state.policy|linkify }}
+            {% include 'netbox_reviews/inc/status_badge.html' with item=state %}
+          </div>
+          <div class="small text-secondary">{% trans "Due" %}: {{ state.due|isodate }}</div>
+          <div class="small text-secondary">
+            {% trans "Last reviewed" %}:
             {% if state.last_review %}
               <a href="{{ state.last_review.get_absolute_url }}">{{ state.last_reviewed|isodate }}</a>
-              <div class="small text-secondary">{{ state.last_review.decided_by_name }} · {{ state.last_review.get_decision_display }}</div>
-            {% else %}<span class="text-secondary">{% trans "Never" %}</span>{% endif %}
-            {% if state.changes and changelog_url %}
-              <div class="small"><a href="{{ changelog_url }}">{% blocktrans count counter=state.changes %}Changed {{ counter }} time since{% plural %}Changed {{ counter }} times since{% endblocktrans %}</a></div>
-            {% endif %}
-          </td>
-          <td>{{ state.due|isodate }}</td>
-          <td>{% include 'netbox_reviews/inc/status_badge.html' with item=state %}</td>
-          <td class="text-end">
-            {% if state.open_item %}
-              <a href="{{ state.open_item.get_absolute_url }}" class="btn btn-sm btn-outline-primary" title="{{ state.open_item.review }}">
-                <i class="mdi mdi-clipboard-text-outline"></i> {% if state.open_item.is_pending %}{% trans "Review Now" %}{% else %}{{ state.open_item.get_decision_display }}{% endif %}
-              </a>
-            {% elif state.can_review %}
-              <a href="{{ state.record_url }}&return_url={{ request.path|urlencode }}" class="btn btn-sm btn-primary">
-                <i class="mdi mdi-check"></i> {% trans "Mark Reviewed" %}
-              </a>
-            {% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+              · {{ state.last_review.decided_by_name }} · {{ state.last_review.get_decision_display }}
+            {% else %}{% trans "Never" %}{% endif %}
+          </div>
+          {% if state.changes and changelog_url %}
+            <div class="small"><a href="{{ changelog_url }}">{% blocktrans count counter=state.changes %}Changed {{ counter }} time since{% plural %}Changed {{ counter }} times since{% endblocktrans %}</a></div>
+          {% endif %}
+        </div>
+        {% if state.open_item %}
+          <a href="{{ state.open_item.get_absolute_url }}" class="btn btn-sm btn-outline-primary flex-shrink-0" title="{{ state.open_item.review }}">
+            <i class="mdi mdi-clipboard-text-outline"></i> {% if state.open_item.is_pending %}{% trans "Review Now" %}{% else %}{{ state.open_item.get_decision_display }}{% endif %}
+          </a>
+        {% elif state.can_review %}
+          <a href="{{ state.record_url }}&return_url={{ request.path|urlencode }}" class="btn btn-sm btn-primary flex-shrink-0">
+            <i class="mdi mdi-check"></i> {% trans "Mark Reviewed" %}
+          </a>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
 </div>
